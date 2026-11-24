@@ -612,9 +612,6 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
               <thead>
                 <tr className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
                   <th className="py-3.5 px-4">Estudiante</th>
-                  <th className="py-3.5 px-4">Código</th>
-                  <th className="py-3.5 px-4">Equipo / Grupo</th>
-                  <th className="py-3.5 px-4 text-center">Maquetas (D / T / M)</th>
                   <th className="py-3.5 px-4 text-center">Coevaluación Recibida</th>
                   <th className="py-3.5 px-4 text-center">Estado Calificación</th>
                   <th className="py-3.5 px-4 text-right">Acciones</th>
@@ -641,35 +638,6 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
                           </div>
                           <div className="text-[11px] text-slate-400">{st.email}</div>
                         </div>
-                      </div>
-                    </td>
-
-                    {/* Código */}
-                    <td className="py-3 px-4 font-mono font-bold text-slate-600 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-[11px]">
-                        {st.codigo}
-                      </span>
-                    </td>
-
-                    {/* Grupo */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                        {st.grupo}
-                      </span>
-                    </td>
-
-                    {/* Maquetas en Disco */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5 font-medium text-[11px]">
-                        <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100" title="Desktop">
-                          💻 {st.count_desktop}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100" title="Tablet">
-                          📱 {st.count_tablet}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-100" title="Móvil">
-                          📲 {st.count_movil}
-                        </span>
                       </div>
                     </td>
 

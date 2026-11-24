@@ -580,9 +580,8 @@ describe('📊 SUITE 8: Formato Tabla y Bloqueo de Calificaciones Confirmadas po
     assert.ok(appCode.includes('<tbody'), 'Debe incluir tbody semántico');
   });
 
-  it('8.2 La tabla debe incluir columnas de Estudiante, Código, Equipo, Maquetas, Coevaluación y Estado Calificación', () => {
+  it('8.2 La tabla docente debe incluir columnas de Estudiante, Coevaluación Recibida y Estado Calificación', () => {
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
-    assert.ok(appCode.includes('Maquetas (D / T / M)'), 'Debe incluir columna de Maquetas (D / T / M)');
     assert.ok(appCode.includes('Coevaluación Recibida'), 'Debe incluir columna de Coevaluación Recibida');
     assert.ok(appCode.includes('Estado Calificación'), 'Debe incluir columna de Estado Calificación');
   });
