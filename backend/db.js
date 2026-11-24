@@ -14,9 +14,37 @@ const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const UPLOADS_DIR = path.join(__dirname, 'uploads');
+export const UPLOADS_DIR = path.join(__dirname, 'uploads');
+export const ESTUDIANTES_UPLOADS_DIR = path.join(UPLOADS_DIR, 'estudiantes');
+
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+if (!fs.existsSync(ESTUDIANTES_UPLOADS_DIR)) {
+  fs.mkdirSync(ESTUDIANTES_UPLOADS_DIR, { recursive: true });
+}
+
+/**
+ * Garantiza que cada estudiante registrado tenga su carpeta principal
+ * y sus tres subcarpetas obligatorias: desktop, tablet y movil.
+ */
+export function ensureStudentDirectories(studentId) {
+  const studentFolder = path.join(ESTUDIANTES_UPLOADS_DIR, String(studentId));
+  const sections = ['desktop', 'tablet', 'movil'];
+  const paths = { studentFolder };
+  
+  if (!fs.existsSync(studentFolder)) {
+    fs.mkdirSync(studentFolder, { recursive: true });
+  }
+
+  for (const sec of sections) {
+    const secPath = path.join(studentFolder, sec);
+    if (!fs.existsSync(secPath)) {
+      fs.mkdirSync(secPath, { recursive: true });
+    }
+    paths[sec] = secPath;
+  }
+  return paths;
 }
 
 // Configuración de conexión al contenedor Docker de PostgreSQL
@@ -40,7 +68,30 @@ pool.on('error', (err) => {
  */
 export const OFFICIAL_RUBRIC = {
   titulo: 'Rúbrica Oficial de Coevaluación - Diseño Web I',
-  escalaMaxima: 5,
+  escalaMaxima: 100,
+  vistas: [
+    {
+      id: 'desktop',
+      nombre: 'Vista Desktop (Escritorio)',
+      resolucion: '1920x1080 px',
+      icono: '💻',
+      descripcion: 'Maquetación para pantallas grandes, estructura Grid/Flexbox, jerarquía visual, legibilidad y pixel perfect.'
+    },
+    {
+      id: 'tablet',
+      nombre: 'Vista Tablet (Tableta)',
+      resolucion: '768x1024 px',
+      icono: '📱',
+      descripcion: 'Adaptabilidad a resoluciones medianas (768px), reordenamiento armónico de columnas y menús.'
+    },
+    {
+      id: 'movil',
+      nombre: 'Vista Móvil (Smartphones)',
+      resolucion: '375x812 px',
+      icono: '📲',
+      descripcion: 'Enfoque Mobile-First (375px), optimización ergonómica, componentes táctiles y fluidez vertical.'
+    }
+  ],
   criterios: [
     {
       id: 'crit_tecnico',
@@ -133,7 +184,7 @@ export async function initDatabase() {
         id SERIAL PRIMARY KEY,
         evaluador_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
         evaluado_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-        nota_final NUMERIC(4, 2) NOT NULL,
+        nota_final NUMERIC(5, 2) NOT NULL,
         calificaciones_json JSONB NOT NULL,
         comentario TEXT NOT NULL,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -141,8 +192,27 @@ export async function initDatabase() {
       );
     `);
 
+    // Migración / ajuste para soportar escala 0 a 100 (hasta 100.00 pts)
+    await client.query(`
+      ALTER TABLE evaluaciones ALTER COLUMN nota_final TYPE NUMERIC(5, 2);
+    `).catch(() => {});
+
+    // Migración / columnas para confirmación docente y bloqueo de calificaciones
+    await client.query(`
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS calificacion_confirmada BOOLEAN DEFAULT FALSE;
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS fecha_confirmacion TIMESTAMP WITH TIME ZONE;
+      ALTER TABLE evaluaciones ADD COLUMN IF NOT EXISTS confirmada BOOLEAN DEFAULT FALSE;
+    `).catch(() => {});
+
     // Sembrar primer usuario: DOCENTE (raunogroch / admin123)
     await seedDocenteAndInitialData(client);
+
+    // Garantizar que todos los estudiantes registrados tengan su carpeta y 3 subcarpetas (desktop, tablet, movil)
+    const existingStudentsRes = await client.query("SELECT id FROM usuarios WHERE rol = 'estudiante'");
+    for (const row of existingStudentsRes.rows) {
+      ensureStudentDirectories(row.id);
+    }
+
     console.log('✅ Esquema de PostgreSQL inicializado correctamente en Docker.');
   } finally {
     client.release();
@@ -209,11 +279,11 @@ async function seedDocenteAndInitialData(client) {
     await createSampleImagesForStudent(s1.id, 'Alejandro Morales');
     await createSampleImagesForStudent(s2.id, 'Beatriz Rojas');
 
-    // Muestra de evaluación inicial
+    // Muestra de evaluación inicial con escala 0-100 y 3 vistas
     await saveEvaluation({
       evaluadorId: s2.id,
       evaluadoId: s1.id,
-      calificaciones: { crit_tecnico: 5, crit_puntualidad: 4, crit_comunicacion: 5, crit_iniciativa: 4 },
+      calificaciones: { desktop: 95, tablet: 90, movil: 92 },
       comentario: 'Excelente trabajo con la maquetación CSS Grid y la respuesta en dispositivos móviles.'
     });
 
@@ -222,6 +292,7 @@ async function seedDocenteAndInitialData(client) {
 }
 
 async function createSampleImagesForStudent(studentId, studentName) {
+  const dirs = ensureStudentDirectories(studentId);
   const sections = [
     { seccion: 'desktop', w: 1920, h: 1080, label: 'Desktop Layout (1920x1080)', color: '#4f46e5' },
     { seccion: 'tablet', w: 768, h: 1024, label: 'Tablet Layout (768x1024)', color: '#7c3aed' },
@@ -230,7 +301,7 @@ async function createSampleImagesForStudent(studentId, studentName) {
 
   for (const s of sections) {
     const filename = `${s.seccion}_${studentId}_pg_sample.svg`;
-    const fullPath = path.join(UPLOADS_DIR, filename);
+    const fullPath = path.join(dirs[s.seccion], filename);
 
     const svgContent = `
       <svg width="${s.w}" height="${s.h}" xmlns="http://www.w3.org/2000/svg">
@@ -253,7 +324,7 @@ async function createSampleImagesForStudent(studentId, studentName) {
       estudianteId: studentId,
       seccion: s.seccion,
       nombreArchivo: `${s.seccion}_maqueta.svg`,
-      rutaArchivo: `uploads/${filename}`,
+      rutaArchivo: `uploads/estudiantes/${studentId}/${s.seccion}/${filename}`,
       mimeType: 'image/svg+xml',
       tamanoBytes: Buffer.byteLength(svgContent),
       titulo: `${s.seccion.toUpperCase()} - Maqueta de ${studentName}`
@@ -276,7 +347,7 @@ export async function findUserByUsernameOrEmail(identifier) {
 
 export async function findUserById(id) {
   const query = `
-    SELECT id, username, nombre, email, rol, codigo, grupo, avatar, created_at 
+    SELECT id, username, nombre, email, rol, codigo, grupo, avatar, calificacion_confirmada, fecha_confirmacion, created_at 
     FROM usuarios 
     WHERE id = $1 
     LIMIT 1
@@ -310,7 +381,11 @@ export async function registerStudent({ username, nombre, email, password, codig
     avatar
   ]);
 
-  return res.rows[0];
+  const student = res.rows[0];
+  // Crear automáticamente la carpeta del estudiante con sus 3 subcarpetas: desktop, tablet y movil
+  ensureStudentDirectories(student.id);
+
+  return student;
 }
 
 export async function getAllStudents() {
@@ -324,6 +399,8 @@ export async function getAllStudents() {
       u.grupo, 
       u.avatar, 
       u.created_at,
+      u.calificacion_confirmada,
+      u.fecha_confirmacion,
       COUNT(DISTINCT CASE WHEN img.seccion = 'desktop' THEN img.id END) AS count_desktop,
       COUNT(DISTINCT CASE WHEN img.seccion = 'tablet' THEN img.id END) AS count_tablet,
       COUNT(DISTINCT CASE WHEN img.seccion = 'movil' THEN img.id END) AS count_movil,
@@ -334,12 +411,14 @@ export async function getAllStudents() {
     LEFT JOIN estudiante_imagenes img ON u.id = img.estudiante_id
     LEFT JOIN evaluaciones ev ON u.id = ev.evaluado_id
     WHERE u.rol = 'estudiante'
-    GROUP BY u.id
+    GROUP BY u.id, u.calificacion_confirmada, u.fecha_confirmacion
     ORDER BY u.created_at DESC
   `;
   const res = await pool.query(query);
   return res.rows.map(r => ({
     ...r,
+    calificacion_confirmada: !!r.calificacion_confirmada,
+    fecha_confirmacion: r.fecha_confirmacion || null,
     count_desktop: parseInt(r.count_desktop, 10),
     count_tablet: parseInt(r.count_tablet, 10),
     count_movil: parseInt(r.count_movil, 10),
@@ -379,10 +458,27 @@ export async function getStudentWithImages(id) {
     ? Number((evals.reduce((acc, c) => acc + c.nota_final, 0) / evals.length).toFixed(2))
     : null;
 
+  // Cantidad de compañeros en su mismo equipo que deben evaluarlo
+  const teamRes = await pool.query(
+    "SELECT COUNT(*) AS total FROM usuarios WHERE rol = 'estudiante' AND grupo = $1 AND id != $2",
+    [student.grupo, id]
+  );
+  const totalCompanerosEquipo = parseInt(teamRes.rows[0].total, 10);
+  const totalEvaluacionesRecibidas = evals.length;
+  // La evaluación se considera finalizada cuando todos los compañeros del equipo han enviado su calificación
+  const evaluacionFinalizada = totalCompanerosEquipo > 0 
+    ? totalEvaluacionesRecibidas >= totalCompanerosEquipo 
+    : totalEvaluacionesRecibidas > 0;
+
   return {
     ...student,
+    calificacion_confirmada: !!student.calificacion_confirmada,
+    fecha_confirmacion: student.fecha_confirmacion || null,
     promedioNota: avgScore,
     evaluacionesRecibidas: evals,
+    totalCompanerosEquipo,
+    totalEvaluacionesRecibidas,
+    evaluacionFinalizada,
     imagenes: {
       desktop: images.filter(img => img.seccion === 'desktop'),
       tablet: images.filter(img => img.seccion === 'tablet'),
@@ -432,15 +528,138 @@ export async function deleteStudentImage(imageId) {
 }
 
 /**
- * Métodos de Evaluación por Pares
+ * Escanea las 3 subcarpetas (desktop, tablet, movil) del estudiante en disco
+ * y registra automáticamente en PostgreSQL los datos de cualquier imagen que no esté en la BD
+ * para que los compañeros puedan verlas y evaluarlas.
  */
-export function calculateWeightedScore(calificaciones) {
+export async function syncAndRegisterStudentImages(studentId) {
+  const student = await findUserById(studentId);
+  if (!student || student.rol !== 'estudiante') {
+    throw new Error('Estudiante no encontrado o ID inválido.');
+  }
+
+  const dirs = ensureStudentDirectories(studentId);
+  const sections = ['desktop', 'tablet', 'movil'];
+
+  // Obtener imágenes ya registradas en BD para este estudiante
+  const existingRes = await pool.query(
+    'SELECT ruta_archivo FROM estudiante_imagenes WHERE estudiante_id = $1',
+    [studentId]
+  );
+  const existingPaths = new Set(existingRes.rows.map(r => r.ruta_archivo));
+
+  const validExts = ['.png', '.jpg', '.jpeg', '.svg', '.webp', '.gif'];
+  let nuevasRegistradas = 0;
+  const desglose = { desktop: 0, tablet: 0, movil: 0 };
+  const nuevasImagenes = [];
+
+  for (const seccion of sections) {
+    const secDir = dirs[seccion];
+    if (!fs.existsSync(secDir)) continue;
+
+    const files = fs.readdirSync(secDir);
+    for (const file of files) {
+      if (file.startsWith('.')) continue; // Omitir archivos ocultos (.DS_Store, etc.)
+      const ext = path.extname(file).toLowerCase();
+      if (!validExts.includes(ext)) continue;
+
+      const fullPath = path.join(secDir, file);
+      const stat = fs.statSync(fullPath);
+      if (!stat.isFile()) continue;
+
+      const relPath = `uploads/estudiantes/${studentId}/${seccion}/${file}`;
+
+      if (!existingPaths.has(relPath)) {
+        let mimeType = 'image/png';
+        if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
+        else if (ext === '.svg') mimeType = 'image/svg+xml';
+        else if (ext === '.webp') mimeType = 'image/webp';
+        else if (ext === '.gif') mimeType = 'image/gif';
+
+        const record = await addStudentImage({
+          estudianteId: studentId,
+          seccion,
+          nombreArchivo: file,
+          rutaArchivo: relPath,
+          mimeType,
+          tamanoBytes: stat.size,
+          titulo: `${seccion.toUpperCase()} - ${student.nombre}`
+        });
+
+        existingPaths.add(relPath);
+        nuevasRegistradas++;
+        desglose[seccion]++;
+        nuevasImagenes.push(record);
+      }
+    }
+  }
+
+  // Total de imágenes que quedan disponibles en BD para este estudiante
+  const totalRes = await pool.query(
+    'SELECT COUNT(*) as total FROM estudiante_imagenes WHERE estudiante_id = $1',
+    [studentId]
+  );
+  const totalImagenes = parseInt(totalRes.rows[0].total, 10);
+
+  return {
+    success: true,
+    studentId,
+    studentName: student.nombre,
+    nuevasRegistradas,
+    totalImagenes,
+    desglose,
+    nuevasImagenes
+  };
+}
+
+/**
+ * Métodos de Evaluación por Pares
+ * Escala Oficial de 0 a 100 puntos y evaluación por cada vista (Desktop, Tablet, Móvil)
+ */
+export function calculateEvaluationScore(calificaciones) {
+  if (calificaciones && (calificaciones.desktop !== undefined || calificaciones.tablet !== undefined || calificaciones.movil !== undefined)) {
+    const d = Math.max(0, Math.min(100, Number(calificaciones.desktop) || 0));
+    const t = Math.max(0, Math.min(100, Number(calificaciones.tablet) || 0));
+    const m = Math.max(0, Math.min(100, Number(calificaciones.movil) || 0));
+    // Promedio de las tres vistas evaluadas (0 a 100)
+    return Number(((d + t + m) / 3).toFixed(2));
+  }
+  // Compatibilidad con rúbrica ponderada
   let totalScore = 0;
   OFFICIAL_RUBRIC.criterios.forEach(crit => {
-    const val = Number(calificaciones[crit.id]) || 1;
+    const val = Number(calificaciones[crit.id]) || 0;
     totalScore += val * (crit.peso / 100);
   });
   return Number(totalScore.toFixed(2));
+}
+
+export const calculateWeightedScore = calculateEvaluationScore;
+
+export async function confirmStudentGrade(studentId) {
+  const student = await findUserById(studentId);
+  if (!student || student.rol !== 'estudiante') {
+    throw new Error('Estudiante no encontrado o ID inválido.');
+  }
+
+  // Marcar calificacion_confirmada = true y fecha_confirmacion = CURRENT_TIMESTAMP
+  await pool.query(
+    'UPDATE usuarios SET calificacion_confirmada = TRUE, fecha_confirmacion = CURRENT_TIMESTAMP WHERE id = $1',
+    [studentId]
+  );
+
+  // También marcar las evaluaciones registradas de este estudiante como confirmadas
+  await pool.query(
+    'UPDATE evaluaciones SET confirmada = TRUE WHERE evaluado_id = $1',
+    [studentId]
+  );
+
+  return {
+    success: true,
+    studentId,
+    studentName: student.nombre,
+    calificacion_confirmada: true,
+    fecha_confirmacion: new Date().toISOString()
+  };
 }
 
 export async function saveEvaluation({ evaluadorId, evaluadoId, calificaciones, comentario }) {
@@ -448,7 +667,16 @@ export async function saveEvaluation({ evaluadorId, evaluadoId, calificaciones, 
     throw new Error('Regla de negocio: Un estudiante no puede evaluarse a sí mismo.');
   }
 
-  const notaCalculada = calculateWeightedScore(calificaciones);
+  // Verificar si la calificación del estudiante ya fue confirmada por el docente
+  const checkRes = await pool.query(
+    'SELECT calificacion_confirmada, nombre FROM usuarios WHERE id = $1',
+    [evaluadoId]
+  );
+  if (checkRes.rows[0]?.calificacion_confirmada) {
+    throw new Error(`La calificación de ${checkRes.rows[0].nombre} ya fue confirmada y cerrada por el docente titular. No se permiten más modificaciones.`);
+  }
+
+  const notaCalculada = calculateEvaluationScore(calificaciones);
   const jsonStr = JSON.stringify(calificaciones);
 
   const upsertQuery = `
@@ -473,6 +701,7 @@ export async function getPeersForStudent(studentId) {
 
   const query = `
     SELECT u.id, u.username, u.nombre, u.email, u.codigo, u.grupo, u.avatar,
+           u.calificacion_confirmada, u.fecha_confirmacion,
            ev.id AS evaluacion_id,
            ev.nota_final,
            ev.calificaciones_json,
@@ -481,15 +710,40 @@ export async function getPeersForStudent(studentId) {
     FROM usuarios u
     LEFT JOIN evaluaciones ev ON (ev.evaluador_id = $1 AND ev.evaluado_id = u.id)
     WHERE u.rol = 'estudiante' AND u.id != $1 AND u.grupo = $2
+    ORDER BY u.nombre ASC
   `;
 
   const res = await pool.query(query, [studentId, student.grupo]);
-  return res.rows.map(p => ({
-    ...p,
-    nota_final: p.nota_final ? parseFloat(p.nota_final) : null,
-    yaEvaluado: !!p.evaluacion_id,
-    calificaciones: p.calificaciones_json ? (typeof p.calificaciones_json === 'string' ? JSON.parse(p.calificaciones_json) : p.calificaciones_json) : null
-  }));
+  const peers = res.rows;
+
+  if (peers.length === 0) return [];
+
+  const peerIds = peers.map(p => p.id);
+  const imgQuery = `
+    SELECT id, estudiante_id, seccion, nombre_archivo, ruta_archivo, mime_type, tamano_bytes, titulo, created_at
+    FROM estudiante_imagenes
+    WHERE estudiante_id = ANY($1::int[])
+    ORDER BY created_at DESC
+  `;
+  const imgRes = await pool.query(imgQuery, [peerIds]);
+  const allImgs = imgRes.rows;
+
+  return peers.map(p => {
+    const peerImgs = allImgs.filter(img => img.estudiante_id === p.id);
+    return {
+      ...p,
+      calificacion_confirmada: !!p.calificacion_confirmada,
+      fecha_confirmacion: p.fecha_confirmacion || null,
+      nota_final: p.nota_final ? parseFloat(p.nota_final) : null,
+      yaEvaluado: !!p.evaluacion_id,
+      calificaciones: p.calificaciones_json ? (typeof p.calificaciones_json === 'string' ? JSON.parse(p.calificaciones_json) : p.calificaciones_json) : null,
+      imagenes: {
+        desktop: peerImgs.filter(img => img.seccion === 'desktop'),
+        tablet: peerImgs.filter(img => img.seccion === 'tablet'),
+        movil: peerImgs.filter(img => img.seccion === 'movil')
+      }
+    };
+  });
 }
 
 export async function getAllEvaluationsAudit() {

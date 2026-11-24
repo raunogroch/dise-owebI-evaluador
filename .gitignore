@@ -1,0 +1,65 @@
+# =======================================================
+# Git Ignore - Sistema de Evaluación y Portafolio Web
+# Asignatura: Diseño Web I - UPDS
+# =======================================================
+
+# Dependencias de Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Variables de entorno y credenciales sensibles
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Bases de datos SQLite locales y temporales
+backend/*.sqlite
+backend/*.sqlite-journal
+backend/*.sqlite-shm
+backend/*.sqlite-wal
+*.db
+
+# Archivos multimedia y carpetas de estudiantes (Desktop, Tablet, Móvil)
+backend/uploads/estudiantes/
+backend/uploads/estudiantes/**
+uploads/estudiantes/
+uploads/estudiantes/**
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Archivos del sistema operativo (macOS, Windows, Linux)
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# Editores y entornos de desarrollo (IDEs)
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# Logs y reportes de pruebas / cobertura
+logs/
+*.log
+coverage/
+.nyc_output/
+
+# Cache temporal de herramientas
+.cache/
+.parcel-cache/
+.eslintcache
+

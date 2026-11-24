@@ -4,8 +4,15 @@
  * Arquitectura: React Hooks, Componentes Funcionales, State Management y REST API
  */
 
-const { useState, useEffect, useMemo, useCallback } = React;
-const api = window.api;
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import ReactDOM from 'react-dom/client';
+import { api } from './api.js';
+
+if (typeof window !== 'undefined') {
+  window.React = React;
+  window.ReactDOM = ReactDOM;
+  window.api = api;
+}
 
 /**
  * -------------------------------------------------------------
@@ -134,6 +141,22 @@ function LoginView({ onLoginSuccess, onGoRegister }) {
     }
   };
 
+  const handleQuickEstudiante = async () => {
+    setLoading(true);
+    try {
+      const res = await api.login('estudiante', 'estudiante123');
+      if (res.success) {
+        onLoginSuccess(res.user);
+      } else {
+        setError(res.error || 'No se pudo iniciar sesión con las credenciales de estudiante.');
+      }
+    } catch (err) {
+      setError('No se pudo conectar con el servidor.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="max-w-md mx-auto bg-white rounded-3xl shadow-xl border border-slate-200 p-8 my-8">
       <div className="text-center mb-6">
@@ -144,26 +167,52 @@ function LoginView({ onLoginSuccess, onGoRegister }) {
         <p className="text-xs text-slate-500 mt-1">Sistema de Evaluación y Portafolio Web (PostgreSQL Docker)</p>
       </div>
 
-      {/* Acceso Rápido Docente */}
-      <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 mb-6">
+      {/* Acceso Rápido 1: Docente */}
+      <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 mb-3">
         <div className="flex items-center justify-between mb-1">
           <span className="text-[11px] font-bold text-indigo-800 uppercase tracking-wider block">
-            👑 Primer Usuario: Docente
+            👑 Docente Titular
           </span>
           <span className="text-[10px] font-mono font-bold bg-indigo-200/60 text-indigo-900 px-2 py-0.5 rounded-md">
             raunogroch
           </span>
         </div>
-        <p className="text-xs text-indigo-700 mb-3">
-          Docente titular registrado en PostgreSQL con usuario <strong>raunogroch</strong> y contraseña <strong>admin123</strong>.
+        <p className="text-xs text-indigo-700 mb-2.5">
+          Gestiona estudiantes registrados y carga capturas en Desktop, Tablet y Móvil.
         </p>
         <button
           type="button"
           onClick={handleQuickDocente}
           disabled={loading}
-          className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-200 flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-200 flex items-center justify-center gap-2 cursor-pointer"
         >
           <span>Ingresar como Docente (raunogroch / admin123)</span>
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Acceso Rápido 2: Estudiante */}
+      <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 mb-6">
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
+            🎓 Estudiante (Sesión Activa)
+          </span>
+          <span className="text-[10px] font-mono font-bold bg-emerald-200/60 text-emerald-900 px-2 py-0.5 rounded-md">
+            estudiante
+          </span>
+        </div>
+        <p className="text-xs text-emerald-700 mb-2.5">
+          Mateo Sandoval: Maquetas cargadas en las 3 secciones y compañeros asignados.
+        </p>
+        <button
+          type="button"
+          onClick={handleQuickEstudiante}
+          disabled={loading}
+          className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-200 flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <span>Ingresar como Estudiante (estudiante / estudiante123)</span>
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
           </svg>
@@ -383,6 +432,8 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
   const [loading, setLoading] = useState(true);
   const [filterGroup, setFilterGroup] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [confirmingId, setConfirmingId] = useState(null);
+  const [actionFeedback, setActionFeedback] = useState(null);
 
   const loadStudents = async () => {
     setLoading(true);
@@ -399,6 +450,37 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
   useEffect(() => {
     loadStudents();
   }, []);
+
+  const handleConfirmGrade = async (student) => {
+    if (student.calificacion_confirmada) return;
+    const confirmMsg = `¿Confirmar y cerrar definitivamente la calificación de ${student.nombre}?\n\nUna vez confirmada, ni el estudiante ni ningún compañero podrán modificar sus calificaciones.`;
+    if (!window.confirm(confirmMsg)) return;
+
+    setConfirmingId(student.id);
+    setActionFeedback(null);
+    try {
+      const res = await api.confirmGrade(student.id);
+      if (res.success) {
+        setActionFeedback({
+          type: 'success',
+          message: `✓ Calificación de ${student.nombre} confirmada y cerrada exitosamente. Las notas han quedado bloqueadas.`
+        });
+        await loadStudents();
+      } else {
+        setActionFeedback({
+          type: 'error',
+          message: res.error || 'No se pudo confirmar la calificación.'
+        });
+      }
+    } catch (err) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Error al conectar con el servidor para confirmar la calificación.'
+      });
+    } finally {
+      setConfirmingId(null);
+    }
+  };
 
   const totalDesktop = students.reduce((acc, s) => acc + s.count_desktop, 0);
   const totalTablet = students.reduce((acc, s) => acc + s.count_tablet, 0);
@@ -441,7 +523,7 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
             </button>
             <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              SQLite Conectado
+              PostgreSQL (Docker)
             </span>
           </div>
         </div>
@@ -467,13 +549,13 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
         </div>
       </section>
 
-      {/* SECCIÓN PRINCIPAL: ESTUDIANTES REGISTRADOS */}
+      {/* SECCIÓN PRINCIPAL: ESTUDIANTES REGISTRADOS EN FORMATO TABLA */}
       <section className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100">
           <div>
-            <h3 className="text-lg font-black text-slate-900">Sección: Estudiantes Registrados</h3>
+            <h3 className="text-lg font-black text-slate-900">Sección: Estudiantes Registrados (Tabla Oficial)</h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Ingresa al perfil de cualquier estudiante para cargar y gestionar imágenes en las tres secciones: <strong>Desktop</strong>, <strong>Tablet</strong> y <strong>Móvil</strong>.
+              Lista general en formato tabla. Revisa maquetas, notas de coevaluación y confirma las calificaciones para bloquear modificaciones definitivas.
             </p>
           </div>
 
@@ -499,81 +581,167 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
           </div>
         </div>
 
+        {actionFeedback && (
+          <div className={`mb-6 p-4 rounded-2xl text-xs font-bold flex items-center justify-between shadow-xs ${
+            actionFeedback.type === 'success' 
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
+              : 'bg-rose-50 text-rose-800 border border-rose-200'
+          }`}>
+            <span>{actionFeedback.message}</span>
+            <button
+              onClick={() => setActionFeedback(null)}
+              className="text-slate-400 hover:text-slate-700 font-bold ml-4 text-sm cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <div className="py-16 text-center">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent"></div>
-            <p className="text-xs text-slate-400 mt-2">Cargando estudiantes desde SQLite...</p>
+            <p className="text-xs text-slate-400 mt-2">Cargando estudiantes desde PostgreSQL...</p>
           </div>
         ) : filteredStudents.length === 0 ? (
           <div className="p-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">
             <p className="text-sm font-bold text-slate-700">No se encontraron estudiantes registrados con los filtros aplicados.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredStudents.map((st) => (
-              <article
-                key={st.id}
-                className="bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3 mb-4">
-                    <img
-                      src={st.avatar}
-                      alt={st.nombre}
-                      className="w-14 h-14 rounded-2xl object-cover border border-slate-200 group-hover:ring-2 group-hover:ring-indigo-500 transition-all"
-                    />
-                    <span className="px-2.5 py-1 text-[11px] font-mono font-bold rounded-lg bg-slate-100 text-slate-700">
-                      {st.codigo}
-                    </span>
-                  </div>
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-xs">
+            <table className="w-full text-left border-collapse text-xs" data-testid="tabla-estudiantes">
+              <thead>
+                <tr className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
+                  <th className="py-3.5 px-4">Estudiante</th>
+                  <th className="py-3.5 px-4">Código</th>
+                  <th className="py-3.5 px-4">Equipo / Grupo</th>
+                  <th className="py-3.5 px-4 text-center">Maquetas (D / T / M)</th>
+                  <th className="py-3.5 px-4 text-center">Coevaluación Recibida</th>
+                  <th className="py-3.5 px-4 text-center">Estado Calificación</th>
+                  <th className="py-3.5 px-4 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {filteredStudents.map((st) => (
+                  <tr key={st.id} className="hover:bg-slate-50/80 transition-colors">
+                    {/* Estudiante Info */}
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={st.avatar}
+                          alt={st.nombre}
+                          className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                        />
+                        <div>
+                          <div
+                            className="font-bold text-slate-900 text-sm hover:text-indigo-600 cursor-pointer"
+                            onClick={() => onSelectStudent(st.id)}
+                            title="Haz clic para ver maquetas"
+                          >
+                            {st.nombre}
+                          </div>
+                          <div className="text-[11px] text-slate-400">{st.email}</div>
+                        </div>
+                      </div>
+                    </td>
 
-                  <h4 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                    {st.nombre}
-                  </h4>
-                  <p className="text-xs text-slate-400 mb-1">{st.email}</p>
-                  <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100 mb-4">
-                    {st.grupo}
-                  </span>
+                    {/* Código */}
+                    <td className="py-3 px-4 font-mono font-bold text-slate-600 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-[11px]">
+                        {st.codigo}
+                      </span>
+                    </td>
 
-                  {/* Conteo de las 3 secciones */}
-                  <div className="grid grid-cols-3 gap-1.5 py-3 border-t border-slate-100 text-center">
-                    <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Desktop</span>
-                      <span className="text-xs font-black text-indigo-600">{st.count_desktop} img</span>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Tablet</span>
-                      <span className="text-xs font-black text-purple-600">{st.count_tablet} img</span>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-                      <span className="text-[10px] font-bold text-slate-500 block uppercase">Móvil</span>
-                      <span className="text-xs font-black text-emerald-600">{st.count_movil} img</span>
-                    </div>
-                  </div>
+                    {/* Grupo */}
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                        {st.grupo}
+                      </span>
+                    </td>
 
-                  {st.promedio_recibido && (
-                    <div className="mt-2 text-right">
-                      <span className="text-[11px] text-slate-400">Promedio Coevaluación: </span>
-                      <strong className="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                        {Number(st.promedio_recibido).toFixed(2)} / 5.0
-                      </strong>
-                    </div>
-                  )}
-                </div>
+                    {/* Maquetas en Disco */}
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5 font-medium text-[11px]">
+                        <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100" title="Desktop">
+                          💻 {st.count_desktop}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100" title="Tablet">
+                          📱 {st.count_tablet}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-100" title="Móvil">
+                          📲 {st.count_movil}
+                        </span>
+                      </div>
+                    </td>
 
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <button
-                    onClick={() => onSelectStudent(st.id)}
-                    className="w-full py-2.5 px-4 bg-slate-900 hover:bg-indigo-600 text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-                  >
-                    <span>Ingresar al Estudiante</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </button>
-                </div>
-              </article>
-            ))}
+                    {/* Coevaluación Recibida */}
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      {st.promedio_recibido !== null ? (
+                        <div>
+                          <span className="inline-block px-2.5 py-1 text-xs font-black text-emerald-800 bg-emerald-100 rounded-lg border border-emerald-200">
+                            {Number(st.promedio_recibido).toFixed(1)} / 100 pts
+                          </span>
+                          <span className="block text-[10px] text-slate-400 mt-0.5">
+                            ({st.total_evaluaciones_recibidas} {st.total_evaluaciones_recibidas === 1 ? 'evaluación' : 'evaluaciones'})
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 italic">
+                          Sin evaluaciones
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Estado de Calificación */}
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      {st.calificacion_confirmada ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          <span>✓ Confirmada</span>
+                          <span className="text-[10px] font-semibold text-emerald-700">(Bloqueada)</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                          <span>⏳ Sin Confirmar</span>
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Acciones */}
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          onClick={() => onSelectStudent(st.id)}
+                          className="py-1.5 px-3 bg-slate-900 hover:bg-indigo-600 text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1 shadow-xs cursor-pointer"
+                          title="Ingresar a maquetas y carpetas"
+                        >
+                          <span>Ingresar</span>
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                          </svg>
+                        </button>
+
+                        {st.calificacion_confirmada ? (
+                          <span
+                            className="py-1.5 px-3 bg-slate-100 text-slate-400 text-xs font-bold rounded-lg border border-slate-200 inline-flex items-center gap-1 select-none"
+                            title="La calificación fue confirmada y cerrada por el docente. Ya no se pueden modificar las notas."
+                          >
+                            <span>🔒 Cerrada</span>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => handleConfirmGrade(st)}
+                            disabled={confirmingId === st.id}
+                            className="py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-all shadow-xs cursor-pointer flex items-center gap-1"
+                            title="Confirmar la calificación definitiva y bloquear futuras modificaciones"
+                          >
+                            <span>{confirmingId === st.id ? 'Confirmando...' : '✓ Confirmar Nota'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
@@ -589,9 +757,10 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
 function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState(null);
 
   const loadDetail = async () => {
-    setLoading(true);
     try {
       const data = await api.getStudentDetail(studentId);
       setStudent(data.student);
@@ -603,6 +772,7 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
   };
 
   useEffect(() => {
+    setLoading(true);
     loadDetail();
   }, [studentId]);
 
@@ -625,6 +795,21 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
     if (confirm('¿Deseas eliminar esta imagen de la sección?')) {
       await api.deleteImage(imageId);
       loadDetail();
+    }
+  };
+
+  // Botón para registrar automáticamente los datos de las imágenes para que los estudiantes puedan evaluar
+  const handleSyncImages = async () => {
+    setSyncing(true);
+    setSyncResult(null);
+    try {
+      const res = await api.syncStudentImages(studentId);
+      setSyncResult(res);
+      await loadDetail();
+    } catch (err) {
+      setSyncResult({ error: 'Error al registrar y sincronizar imágenes en el servidor.' });
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -654,7 +839,7 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
       </div>
 
       {/* Cabecera del Estudiante */}
-      <section className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8 mb-8">
+      <section className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8 mb-6">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
           <img
             src={student.avatar}
@@ -670,15 +855,96 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
               <span className="px-3 py-0.5 text-xs font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                 {student.grupo}
               </span>
+              {student.calificacion_confirmada ? (
+                <span className="px-3 py-0.5 text-xs font-black rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  ✓ Calificación Confirmada (Cerrada)
+                </span>
+              ) : (
+                <button
+                  onClick={async () => {
+                    if (window.confirm(`¿Confirmar y cerrar la calificación de ${student.nombre}?\n\nUna vez confirmada, no se permitirán más modificaciones.`)) {
+                      await api.confirmGrade(student.id);
+                      loadDetail();
+                    }
+                  }}
+                  className="px-3 py-0.5 text-xs font-bold rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer flex items-center gap-1"
+                >
+                  ✓ Confirmar Calificación
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-500 mt-1">
               {student.email} • Registrado el {new Date(student.created_at).toLocaleDateString('es-BO')}
             </p>
             <p className="text-xs text-slate-600 mt-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
-              📌 Carga y gestiona las maquetas de diseño web del estudiante en las tres secciones obligatorias: <strong>Desktop</strong>, <strong>Tablet</strong> y <strong>Móvil</strong>.
+              📌 Como docente titular, carga las capturas o maquetas en sus 3 subcarpetas (<strong>desktop</strong>, <strong>tablet</strong> y <strong>movil</strong>). Luego pulsa el botón de registro automático para habilitar la coevaluación entre pares.
             </p>
           </div>
         </div>
+      </section>
+
+      {/* PANEL DEL DOCENTE: ESTRUCTURA DE CARPETAS Y BOTÓN DE REGISTRO AUTOMÁTICO */}
+      <section className="bg-slate-900 text-white rounded-3xl p-6 sm:p-7 mb-8 shadow-xl border border-slate-800">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                🔒 Almacenamiento Exclusivo Docente
+              </span>
+              <span className="text-xs font-mono text-indigo-300">
+                uploads/estudiantes/{student.id}/
+              </span>
+            </div>
+            <h3 className="text-xl font-black text-white">Estructura de Subcarpetas en Disco</h3>
+            <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+              El sistema creó automáticamente las 3 subcarpetas del estudiante: <code className="text-indigo-400 bg-slate-800 px-1 py-0.5 rounded">desktop/</code>, <code className="text-purple-400 bg-slate-800 px-1 py-0.5 rounded">tablet/</code> y <code className="text-emerald-400 bg-slate-800 px-1 py-0.5 rounded">movil/</code>. Al cargar fotos o subirlas al disco, pulsa el botón para registrar automáticamente los datos y dejar las maquetas listas para la evaluación de los estudiantes.
+            </p>
+          </div>
+
+          <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <button
+              onClick={handleSyncImages}
+              disabled={syncing}
+              className="px-5 py-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-black rounded-2xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <span>{syncing ? '🔄 Sincronizando con PostgreSQL...' : '⚡ Registrar Automáticamente Imágenes para Evaluación'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mensaje de Confirmación de Sincronización */}
+        {syncResult && (
+          <div className={`mt-5 p-4 rounded-2xl text-xs border transition-all ${
+            syncResult.error 
+              ? 'bg-rose-500/20 text-rose-200 border-rose-500/30' 
+              : 'bg-emerald-500/20 text-emerald-200 border-emerald-500/30'
+          }`}>
+            {syncResult.error ? (
+              <p>❌ {syncResult.error}</p>
+            ) : (
+              <div>
+                <div className="flex items-center gap-2 font-black text-emerald-300 text-sm">
+                  <span>✓ Registro Automático Completado</span>
+                </div>
+                <p className="mt-1 text-slate-200">{syncResult.message}</p>
+                <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] font-semibold text-slate-300">
+                  <span className="bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700">
+                    💻 Desktop: <strong className="text-indigo-400">{student.imagenes.desktop.length}</strong> maquetas
+                  </span>
+                  <span className="bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700">
+                    📱 Tablet: <strong className="text-purple-400">{student.imagenes.tablet.length}</strong> maquetas
+                  </span>
+                  <span className="bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700">
+                    📲 Móvil: <strong className="text-emerald-400">{student.imagenes.movil.length}</strong> maquetas
+                  </span>
+                  <span className="bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg border border-emerald-500/30 font-bold">
+                    ✓ Listas para ser evaluadas por compañeros
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* LAS TRES SECCIONES DE IMÁGENES */}
@@ -749,7 +1015,7 @@ function ImageSection({ seccion, title, subtitle, badgeColor, icon, images, onUp
 
   return (
     <section className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8">
-      <div className="flex items-center justify-between pb-4 mb-6 border-b border-slate-100">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-6 border-b border-slate-100 gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center font-bold text-lg">
             {icon}
@@ -759,9 +1025,14 @@ function ImageSection({ seccion, title, subtitle, badgeColor, icon, images, onUp
             <p className="text-xs text-slate-500">{subtitle}</p>
           </div>
         </div>
-        <span className={`px-3 py-1 bg-${badgeColor}-50 text-${badgeColor}-700 font-bold text-xs rounded-xl border border-${badgeColor}-200`}>
-          {images.length} imágenes
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="px-2.5 py-1 bg-amber-50 text-amber-800 font-bold text-[10px] rounded-lg border border-amber-200">
+            🔒 Solo Docente
+          </span>
+          <span className={`px-3 py-1 bg-${badgeColor}-50 text-${badgeColor}-700 font-bold text-xs rounded-xl border border-${badgeColor}-200`}>
+            {images.length} imágenes
+          </span>
+        </div>
       </div>
 
       {/* Zona de Subida */}
@@ -909,7 +1180,7 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-100">
           <div>
             <h3 className="text-lg font-black text-slate-900">Calificar a tus Compañeros de Equipo</h3>
-            <p className="text-xs text-slate-500">Evalúa a los integrantes de tu mismo proyecto con los 4 criterios de la rúbrica.</p>
+            <p className="text-xs text-slate-500">Evalúa cada vista (Desktop, Tablet y Móvil) de 0 a 100 puntos observando las maquetas del proyecto.</p>
           </div>
           <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200">
             {completedPeers} de {peers.length} evaluados
@@ -921,51 +1192,108 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
             No tienes otros compañeros registrados en tu mismo equipo ({currentUser.grupo}) por el momento.
           </p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {peers.map((peer) => (
-              <article
-                key={peer.id}
-                className={`bg-white rounded-2xl border ${peer.yaEvaluado ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200'} p-5 flex flex-col justify-between`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    <img src={peer.avatar} alt={peer.nombre} className="w-12 h-12 rounded-2xl object-cover border" />
-                    {peer.yaEvaluado ? (
-                      <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800">
-                        ✓ Evaluado
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800 animate-pulse">
-                        Pendiente
-                      </span>
-                    )}
-                  </div>
-                  <h4 className="text-sm font-bold text-slate-800">{peer.nombre}</h4>
-                  <p className="text-xs text-slate-400 font-mono">{peer.codigo}</p>
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-xs">
+            <table className="w-full text-left border-collapse text-xs" data-testid="tabla-companeros">
+              <thead>
+                <tr className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
+                  <th className="py-3.5 px-4">Compañero de Equipo</th>
+                  <th className="py-3.5 px-4 text-center">Estado Tu Evaluación</th>
+                  <th className="py-3.5 px-4 text-center">Nota Asignada</th>
+                  <th className="py-3.5 px-4 text-center">Estado Docente</th>
+                  <th className="py-3.5 px-4 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {peers.map((peer) => (
+                  <tr key={peer.id} className="hover:bg-slate-50/80 transition-colors">
+                    {/* Compañero */}
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={peer.avatar}
+                          alt={peer.nombre}
+                          className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                        />
+                        <div>
+                          <div className="font-bold text-slate-900 text-sm">{peer.nombre}</div>
+                          <div className="text-[11px] text-slate-400">{peer.email}</div>
+                        </div>
+                      </div>
+                    </td>
 
-                  {peer.yaEvaluado && (
-                    <div className="mt-3 p-2.5 bg-white rounded-xl border border-emerald-100 text-xs">
-                      <span className="text-slate-500">Nota asignada: </span>
-                      <strong className="text-emerald-700 font-black">{peer.nota_final.toFixed(2)} / 5.0</strong>
-                      <p className="italic text-slate-500 mt-1 line-clamp-2">"{peer.comentario}"</p>
-                    </div>
-                  )}
-                </div>
+                    {/* Estado de tu evaluación */}
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      {peer.yaEvaluado ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          ✓ Evaluado
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 animate-pulse">
+                          ⏳ Pendiente
+                        </span>
+                      )}
+                    </td>
 
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <button
-                    onClick={() => onOpenEvaluateModal(peer, () => loadStudentData())}
-                    className={`w-full py-2 px-3 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                      peer.yaEvaluado
-                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200'
-                    }`}
-                  >
-                    {peer.yaEvaluado ? 'Modificar Evaluación' : 'Evaluar Compañero'}
-                  </button>
-                </div>
-              </article>
-            ))}
+                    {/* Nota Asignada */}
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      {peer.yaEvaluado && peer.nota_final !== null ? (
+                        <div>
+                          <span className="inline-block px-2.5 py-1 text-xs font-black text-emerald-800 bg-emerald-100 rounded-lg border border-emerald-200">
+                            {peer.nota_final.toFixed(1)} / 100 pts
+                          </span>
+                          {peer.calificaciones && peer.calificaciones.desktop !== undefined && (
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              💻 {peer.calificaciones.desktop} • 📱 {peer.calificaciones.tablet} • 📲 {peer.calificaciones.movil}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 italic">
+                          Sin calificar
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Estado Docente */}
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      {peer.calificacion_confirmada ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          🔒 Calificación Confirmada
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                          ⏳ Abierta
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Acción */}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      {peer.calificacion_confirmada ? (
+                        <span
+                          className="py-1.5 px-3 bg-slate-100 text-slate-400 text-xs font-bold rounded-lg border border-slate-200 inline-flex items-center gap-1 select-none"
+                          data-testid={`peer-confirmado-${peer.id}`}
+                          title="Calificación confirmada por el docente titular. Ya no se permiten modificaciones."
+                        >
+                          <span>🔒 Cerrada</span>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => onOpenEvaluateModal(peer, () => loadStudentData())}
+                          className={`py-1.5 px-3 text-xs font-bold rounded-lg transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5 ${
+                            peer.yaEvaluado
+                              ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                              : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-100'
+                          }`}
+                        >
+                          <span>{peer.yaEvaluado ? '✏️ Modificar' : '⭐ Evaluar (0 a 100)'}</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
@@ -1034,6 +1362,100 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
           </div>
         </div>
       </section>
+
+      {/* SECCIÓN: RETROALIMENTACIÓN Y NOTA FINAL DE COEVALUACIÓN */}
+      <section className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8 mt-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-6 border-b border-slate-100 gap-3">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                🔒 Confidencial • Solo visible para ti y el docente
+              </span>
+            </div>
+            <h3 className="text-lg font-black text-slate-900">Tu Calificación Oficial de Coevaluación</h3>
+            <p className="text-xs text-slate-500">Evaluación formativa de tus maquetas en Desktop, Tablet y Móvil (Escala 0 a 100).</p>
+          </div>
+          {detail?.notaRevelada && detail?.promedioNota && (
+            <div className="text-right">
+              <span className="text-xs text-slate-400 block font-medium">Nota Promedio Oficial</span>
+              <span className="text-3xl font-black text-emerald-600">{detail.promedioNota.toFixed(1)}</span>
+              <span className="text-xs text-slate-400 font-bold"> / 100 pts</span>
+            </div>
+          )}
+        </div>
+
+        {detail?.notaRevelada === false ? (
+          <div className="bg-slate-50 p-6 rounded-2xl border border-slate-200 text-center">
+            <span className="text-3xl block mb-2">⏳</span>
+            <h4 className="text-sm font-bold text-slate-800">Evaluación de tus compañeros en progreso</h4>
+            <p className="text-xs text-slate-600 mt-1 max-w-lg mx-auto">
+              {detail.mensajeEstado || 'Tus compañeros de equipo se encuentran evaluando tus maquetas.'}
+            </p>
+            <div className="mt-4 max-w-md mx-auto bg-white p-4 rounded-xl border border-slate-200 text-xs">
+              <div className="flex justify-between text-[11px] font-bold text-slate-500 mb-1.5">
+                <span>Progreso de evaluaciones del equipo:</span>
+                <span>{detail.totalEvaluacionesRecibidas || 0} de {detail.totalCompanerosEquipo || 1} completadas</span>
+              </div>
+              <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                <div
+                  className="bg-indigo-600 h-full rounded-full transition-all"
+                  style={{ width: `${Math.min(100, (((detail.totalEvaluacionesRecibidas || 0) / (detail.totalCompanerosEquipo || 1)) * 100))}%` }}
+                ></div>
+              </div>
+              <p className="text-[10px] text-slate-400 mt-2.5 italic">
+                🔒 Regla de Privacidad: Tu nota se revelará automáticamente una vez que todos los integrantes de tu equipo terminen de evaluarte. Ningún otro compañero puede ver tu nota.
+              </p>
+            </div>
+          </div>
+        ) : detail?.evaluacionesRecibidas && detail.evaluacionesRecibidas.length > 0 ? (
+          <div>
+            <div className="mb-4 p-3 bg-emerald-50 rounded-xl border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2">
+              <span className="text-emerald-800 font-semibold flex items-center gap-1.5">
+                <span>✓ Coevaluación completada por los compañeros de tu equipo.</span>
+              </span>
+              <span className="text-[10px] font-mono font-bold text-emerald-700 bg-white px-2.5 py-0.5 rounded-md border border-emerald-200 self-start sm:self-auto">
+                🔒 Calificación Privada: Visible únicamente para ti y el docente
+              </span>
+            </div>
+
+            <div className="space-y-4">
+              {detail.evaluacionesRecibidas.map((ev, idx) => (
+                <div key={ev.id || idx} className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-slate-700">Compañero de Equipo Anónimo #{idx + 1}</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
+                      {ev.nota_final.toFixed(1)} / 100 pts
+                    </span>
+                  </div>
+                  {ev.calificaciones && (ev.calificaciones.desktop !== undefined || ev.calificaciones.tablet !== undefined) && (
+                    <div className="flex flex-wrap gap-2 mb-2.5">
+                      <span className="text-[11px] bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-semibold text-slate-700">
+                        💻 Desktop: <strong className="text-indigo-600">{ev.calificaciones.desktop}</strong>/100
+                      </span>
+                      <span className="text-[11px] bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-semibold text-slate-700">
+                        📱 Tablet: <strong className="text-purple-600">{ev.calificaciones.tablet}</strong>/100
+                      </span>
+                      <span className="text-[11px] bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-semibold text-slate-700">
+                        📲 Móvil: <strong className="text-emerald-600">{ev.calificaciones.movil}</strong>/100
+                      </span>
+                    </div>
+                  )}
+                  <p className="text-xs text-slate-600 italic bg-white p-3 rounded-xl border border-slate-100 mb-2">
+                    "{ev.comentario}"
+                  </p>
+                  <span className="text-[10px] text-slate-400 block text-right">
+                    {new Date(ev.created_at).toLocaleDateString('es-BO')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400 italic text-center py-6 bg-slate-50/50 rounded-2xl">
+            Aún no has recibido evaluaciones de tus compañeros de equipo.
+          </p>
+        )}
+      </section>
     </div>
   );
 }
@@ -1041,33 +1463,105 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
 /**
  * -------------------------------------------------------------
  * COMPONENTE: MODAL PARA EVALUAR COMPAÑERO (EvaluatePeerModal)
+ * Coevaluación por Vistas de Diseño: Desktop, Tablet y Móvil
+ * Escala Oficial de 0 a 100 puntos con Visualización de Imágenes
  * -------------------------------------------------------------
  */
-function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric }) {
+function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric, onOpenLightbox }) {
+  // Inicializar calificaciones de 0 a 100 para cada vista
   const [calificaciones, setCalificaciones] = useState(() => {
-    if (peer.calificaciones) return peer.calificaciones;
-    const initial = {};
-    rubric?.criterios?.forEach(c => initial[c.id] = 4);
-    return initial;
+    if (peer.calificaciones && peer.calificaciones.desktop !== undefined) {
+      return {
+        desktop: Math.max(0, Math.min(100, Number(peer.calificaciones.desktop) || 85)),
+        tablet: Math.max(0, Math.min(100, Number(peer.calificaciones.tablet) || 85)),
+        movil: Math.max(0, Math.min(100, Number(peer.calificaciones.movil) || 85))
+      };
+    }
+    return { desktop: 85, tablet: 85, movil: 85 };
   });
+
+  const [peerImages, setPeerImages] = useState(peer.imagenes || { desktop: [], tablet: [], movil: [] });
+  const [loadingImages, setLoadingImages] = useState(!peer.imagenes);
+  const [activeTab, setActiveTab] = useState('all'); // 'all', 'desktop', 'tablet', 'movil'
   const [comentario, setComentario] = useState(peer.comentario || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  const calculateScore = () => {
-    if (!rubric?.criterios) return 0;
-    let total = 0;
-    rubric.criterios.forEach(c => {
-      const val = Number(calificaciones[c.id]) || 1;
-      total += val * (c.peso / 100);
-    });
-    return total.toFixed(2);
+  // Cargar las imágenes más recientes del estudiante evaluado para garantizar visualización
+  useEffect(() => {
+    if (peer?.id) {
+      api.getStudentDetail(peer.id)
+        .then(res => {
+          if (res?.student?.imagenes) {
+            setPeerImages(res.student.imagenes);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setLoadingImages(false));
+    }
+  }, [peer?.id]);
+
+  const numDesktop = Math.max(0, Math.min(100, Number(calificaciones.desktop) || 0));
+  const numTablet = Math.max(0, Math.min(100, Number(calificaciones.tablet) || 0));
+  const numMovil = Math.max(0, Math.min(100, Number(calificaciones.movil) || 0));
+  const averageScore = Number(((numDesktop + numTablet + numMovil) / 3).toFixed(1));
+
+  const getScoreTier = (score) => {
+    if (score >= 90) return { label: '🌟 Excelente / Sobresaliente', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' };
+    if (score >= 75) return { label: '👍 Muy Bueno / Aprobado', badge: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30' };
+    if (score >= 51) return { label: '⚠️ Regular / Aprobado Mínimo', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/30' };
+    return { label: '❌ Insuficiente / Requiere Correcciones', badge: 'bg-rose-500/20 text-rose-300 border-rose-500/30' };
+  };
+
+  const SECCIONES = [
+    {
+      id: 'desktop',
+      nombre: '1. Vista Desktop (Escritorio)',
+      icono: '💻',
+      resolucion: '1920 × 1080 px',
+      accent: 'indigo',
+      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      pillsClass: 'border-indigo-300 text-indigo-700 hover:bg-indigo-50',
+      activePillClass: 'bg-indigo-600 text-white border-indigo-600',
+      descripcion: 'Evalúa la estructura general, CSS Grid/Flexbox expandido, alineación pixel-perfect, jerarquía de tipografías y aprovechamiento armónico del espacio amplio.'
+    },
+    {
+      id: 'tablet',
+      nombre: '2. Vista Tablet (Tableta)',
+      icono: '📱',
+      resolucion: '768 × 1024 px',
+      accent: 'purple',
+      badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+      pillsClass: 'border-purple-300 text-purple-700 hover:bg-purple-50',
+      activePillClass: 'bg-purple-600 text-white border-purple-600',
+      descripcion: 'Evalúa la adaptabilidad fluida: reorganización armónica de 2 a 3 columnas, legibilidad en orientación vertical u horizontal y ergonomía táctil intermedia.'
+    },
+    {
+      id: 'movil',
+      nombre: '3. Vista Móvil (Smartphones)',
+      icono: '📲',
+      resolucion: '375 × 812 px',
+      accent: 'emerald',
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      pillsClass: 'border-emerald-300 text-emerald-700 hover:bg-emerald-50',
+      activePillClass: 'bg-emerald-600 text-white border-emerald-600',
+      descripcion: 'Evalúa la filosofía Mobile-First: navegación vertical accesible con una sola mano, menús desplegables/hamburguesa, tamaños táctiles y optimización de datos.'
+    }
+  ];
+
+  const handleScoreChange = (seccionId, val) => {
+    const clean = Math.max(0, Math.min(100, Number(val) || 0));
+    setCalificaciones(prev => ({ ...prev, [seccionId]: clean }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (comentario.trim().length < 15) {
-      setError('Por favor redacta un comentario cualitativo más completo (mínimo 15 caracteres).');
+    if (peer.calificacion_confirmada) {
+      setError('La calificación de este estudiante ya fue confirmada y cerrada por el docente titular. No se permiten más modificaciones.');
+      return;
+    }
+    if (comentario.trim().length < 10) {
+      setError('Por favor redacta una retroalimentación formativa de al menos 10 caracteres sobre las maquetas evaluadas.');
       return;
     }
 
@@ -1078,7 +1572,11 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric 
       const res = await api.submitEvaluation({
         evaluadorId: currentStudentId,
         evaluadoId: peer.id,
-        calificaciones,
+        calificaciones: {
+          desktop: numDesktop,
+          tablet: numTablet,
+          movil: numMovil
+        },
         comentario: comentario.trim()
       });
 
@@ -1086,7 +1584,7 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric 
         onSuccess();
         onClose();
       } else {
-        setError(res.error || 'Error al guardar la evaluación.');
+        setError(res.error || 'Error al registrar la evaluación.');
       }
     } catch (err) {
       setError('Error al comunicar con el servidor.');
@@ -1095,103 +1593,304 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric 
     }
   };
 
+  const currentTier = getScoreTier(averageScore);
+
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 md:p-8 relative">
+    <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 p-5 sm:p-8 relative">
+        {/* Cabecera del Modal */}
         <div className="flex items-start justify-between pb-4 border-b border-slate-100">
           <div className="flex items-center gap-4">
-            <img src={peer.avatar} alt={peer.nombre} className="w-14 h-14 rounded-full object-cover ring-2 ring-indigo-500" />
+            <img
+              src={peer.avatar}
+              alt={peer.nombre}
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover ring-2 ring-indigo-500 shadow-sm"
+            />
             <div>
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Evaluando a</span>
-              <h3 className="text-xl font-bold text-slate-900">{peer.nombre}</h3>
-              <p className="text-xs text-indigo-600 font-medium">{peer.codigo} • {peer.grupo}</p>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200 uppercase tracking-wider">
+                  Evaluando Diseño Web
+                </span>
+                <span className="text-[11px] font-mono font-bold text-slate-500">{peer.codigo}</span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-0.5">{peer.nombre}</h3>
+              <p className="text-xs text-slate-500">{peer.grupo} • Calificación de 0 a 100 puntos por cada vista responsiva</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer">
+          <button
+            onClick={onClose}
+            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+            title="Cerrar modal"
+          >
             ✕
           </button>
         </div>
 
+        {/* Selector de pestañas para enfocarse en una vista o ver todas */}
+        <div className="flex items-center justify-between gap-2 mt-4 pb-2 border-b border-slate-100">
+          <span className="text-xs font-bold text-slate-500">Filtrar vista a inspeccionar:</span>
+          <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('all')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${activeTab === 'all' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              👁️ Las 3 Vistas
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('desktop')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${activeTab === 'desktop' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              💻 Desktop ({numDesktop} pts)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('tablet')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${activeTab === 'tablet' ? 'bg-white text-purple-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              📱 Tablet ({numTablet} pts)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('movil')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${activeTab === 'movil' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              📲 Móvil ({numMovil} pts)
+            </button>
+          </div>
+        </div>
+
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
-          {rubric?.criterios?.map((crit) => {
-            const currentVal = calificaciones[crit.id] || 4;
-            const desc = crit.descriptores[currentVal] || '';
+          {/* RENDERIZADO DE LAS 3 VISTAS: DESKTOP, TABLET Y MÓVIL */}
+          {SECCIONES.filter(s => activeTab === 'all' || activeTab === s.id).map((seccion) => {
+            const score = calificaciones[seccion.id] ?? 85;
+            const images = peerImages[seccion.id] || [];
 
             return (
-              <div key={crit.id} className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-sm font-bold text-slate-800">{crit.nombre}</h4>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                    {crit.peso}% peso
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 mb-3">{crit.descripcion}</p>
+              <div
+                key={seccion.id}
+                className="bg-slate-50 rounded-2xl p-5 border border-slate-200/90 shadow-xs"
+              >
+                {/* Cabecera de la Sección */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-200/60">
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">{seccion.icono}</span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-base font-black text-slate-900">{seccion.nombre}</h4>
+                        <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${seccion.badgeClass}`}>
+                          {seccion.resolucion}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">{seccion.descripcion}</p>
+                    </div>
+                  </div>
 
-                <div className="grid grid-cols-5 gap-2">
-                  {[1, 2, 3, 4, 5].map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setCalificaciones({ ...calificaciones, [crit.id]: v })}
-                      className={`py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        currentVal === v
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-300 scale-[1.02]'
-                          : 'bg-white hover:bg-indigo-50 text-slate-700 border border-slate-200'
-                      }`}
-                    >
-                      {v}
-                    </button>
-                  ))}
+                  {/* Badge de Puntaje Actual */}
+                  <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-xs">
+                    <span className="text-xs font-medium text-slate-400">Puntaje:</span>
+                    <span className="text-lg font-black text-indigo-700">{score}</span>
+                    <span className="text-xs font-bold text-slate-400">/ 100 pts</span>
+                  </div>
                 </div>
 
-                <div className="mt-2 text-[11px] text-indigo-900 bg-indigo-50/70 p-2 rounded-lg border border-indigo-100">
-                  <strong>Nivel {currentVal}:</strong> {desc}
+                {/* VISUALIZACIÓN DE LAS IMÁGENES DE ESTA VISTA */}
+                <div className="mb-5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <span>🖼️ Maqueta(s) cargada(s) por {peer.nombre} para esta vista:</span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-400">
+                      {images.length} {images.length === 1 ? 'imagen disponible' : 'imágenes disponibles'}
+                    </span>
+                  </div>
+
+                  {loadingImages ? (
+                    <div className="p-6 text-center bg-white rounded-xl border border-slate-200">
+                      <div className="inline-block animate-spin rounded-full h-5 w-5 border-2 border-indigo-600 border-t-transparent"></div>
+                      <p className="text-xs text-slate-400 mt-1">Cargando maquetas del estudiante...</p>
+                    </div>
+                  ) : images.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                      {images.map((img) => {
+                        const imgUrl = img.ruta_archivo.startsWith('uploads') ? `/${img.ruta_archivo}` : img.ruta_archivo;
+                        return (
+                          <div
+                            key={img.id}
+                            className="group relative bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md hover:border-indigo-400 transition-all cursor-pointer"
+                            onClick={() => onOpenLightbox && onOpenLightbox(imgUrl, img.titulo || img.nombre_archivo)}
+                          >
+                            <div className="aspect-video bg-slate-900 flex items-center justify-center overflow-hidden">
+                              <img
+                                src={imgUrl}
+                                alt={img.titulo || img.nombre_archivo}
+                                className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                              />
+                            </div>
+                            <div className="p-2.5 bg-white flex items-center justify-between">
+                              <div className="truncate mr-2">
+                                <p className="text-[11px] font-bold text-slate-800 truncate">{img.titulo || img.nombre_archivo}</p>
+                                <span className="text-[10px] text-slate-400 block">{img.nombre_archivo}</span>
+                              </div>
+                              <span className="shrink-0 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white text-[10px] font-bold transition-colors">
+                                🔍 Zoom
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-5 text-center bg-white/70 rounded-xl border border-dashed border-slate-300">
+                      <span className="text-2xl block mb-1">📁</span>
+                      <p className="text-xs font-semibold text-slate-600">
+                        El estudiante aún no ha cargado maquetas en la sección {seccion.nombre.split('(')[0].trim()}.
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Puedes evaluar según el avance acordado o indicar la falta de maquetas en la retroalimentación.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* CONTROLES DE CALIFICACIÓN DE 0 A 100 PARA ESTA VISTA */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200">
+                  <div className="flex items-center justify-between gap-4 mb-2">
+                    <label className="text-xs font-bold text-slate-800">
+                      Asignar Calificación de esta Vista (0 al 100):
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={score}
+                        onChange={(e) => handleScoreChange(seccion.id, e.target.value)}
+                        className="w-18 text-center text-sm font-black text-indigo-700 bg-slate-50 border border-slate-300 rounded-lg p-1.5 focus:bg-white focus:border-indigo-600 outline-none"
+                      />
+                      <span className="text-xs font-bold text-slate-500">/ 100 pts</span>
+                    </div>
+                  </div>
+
+                  {/* Slider de 0 a 100 */}
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={score}
+                    onChange={(e) => handleScoreChange(seccion.id, e.target.value)}
+                    className="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                  />
+
+                  {/* Botones de calificación rápida */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 mt-3 pt-2 border-t border-slate-100">
+                    <span className="text-[11px] text-slate-400 font-medium">Accesos rápidos:</span>
+                    <div className="flex flex-wrap gap-1">
+                      {[50, 70, 80, 90, 100].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => handleScoreChange(seccion.id, preset)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                            score === preset
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {preset} pts
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             );
           })}
 
-          <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
-            <div>
-              <span className="text-xs text-indigo-200 font-medium uppercase">Cálculo de Nota en Vivo</span>
-              <p className="text-xs text-slate-400">Media ponderada de los 4 criterios</p>
+          {/* RESUMEN FINAL EN VIVO Y CÁLCULO DE PROMEDIO (0 A 100) */}
+          <div className="bg-slate-900 text-white p-5 rounded-2xl shadow-lg border border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="text-xs text-indigo-300 font-bold uppercase tracking-wider block">
+                  Cálculo Oficial en Vivo
+                </span>
+                <h4 className="text-lg font-black text-white mt-0.5">Nota Promedio de Coevaluación</h4>
+                <p className="text-xs text-slate-400">
+                  Promedio de las 3 vistas: Desktop ({numDesktop}) + Tablet ({numTablet}) + Móvil ({numMovil}) ÷ 3
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${currentTier.badge}`}>
+                    {currentTier.label}
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-right">
+                <span className="text-4xl sm:text-5xl font-black text-emerald-400">{averageScore.toFixed(1)}</span>
+                <span className="text-sm text-slate-400 font-bold"> / 100 pts</span>
+              </div>
             </div>
-            <div className="text-right">
-              <span className="text-3xl font-black text-emerald-400">{calculateScore()}</span>
-              <span className="text-sm text-slate-400 font-bold"> / 5.0</span>
+
+            {/* Barra de Progreso Visual */}
+            <div className="w-full bg-slate-800 h-2.5 rounded-full mt-4 overflow-hidden border border-slate-700">
+              <div
+                className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(0, averageScore))}%` }}
+              ></div>
             </div>
           </div>
 
+          {/* RETROALIMENTACIÓN CUALITATIVA */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Retroalimentación Cualitativa Constructiva <span className="text-rose-500">*</span>
+              Retroalimentación Cualitativa Formativa <span className="text-rose-500">*</span>
             </label>
+            <p className="text-xs text-slate-400 mb-2">
+              Explica a tu compañero tus observaciones sobre sus maquetas Desktop, Tablet y Móvil (mínimo 10 caracteres).
+            </p>
             <textarea
               required
               rows="3"
               value={comentario}
               onChange={(e) => setComentario(e.target.value)}
-              placeholder="Escribe comentarios constructivos sobre el aporte de tu compañero..."
-              className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all"
+              placeholder="Ejemplo: La vista desktop tiene excelente alineación y contraste de colores, en tablet la reorganización a 2 columnas funciona bien, y en móvil los botones tienen buen tamaño para el pulgar..."
+              className="w-full text-xs p-3 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all"
             />
           </div>
 
-          {error && <div className="text-xs text-rose-600 bg-rose-50 p-2.5 rounded-xl border border-rose-200">{error}</div>}
+          {peer.calificacion_confirmada && (
+            <div className="bg-amber-50 text-amber-900 border border-amber-300 p-4 rounded-2xl text-xs font-bold flex items-center gap-2">
+              <span>🔒 Esta calificación ya fue confirmada y cerrada por el docente titular. No se permiten modificaciones.</span>
+            </div>
+          )}
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          {error && (
+            <div className="text-xs text-rose-600 bg-rose-50 p-3 rounded-xl border border-rose-200">
+              {error}
+            </div>
+          )}
+
+          {/* Botones de Acción */}
+          <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer transition-all"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="px-5 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md cursor-pointer"
+              disabled={submitting || peer.calificacion_confirmada}
+              className={`w-full sm:w-auto px-6 py-2.5 text-xs font-black rounded-xl transition-all flex items-center justify-center gap-2 ${
+                peer.calificacion_confirmada 
+                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300'
+                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200 cursor-pointer'
+              }`}
             >
-              {submitting ? 'Guardando...' : 'Guardar Evaluación'}
+              <span>{peer.calificacion_confirmada ? '🔒 Calificación Cerrada (No Modificable)' : submitting ? 'Guardando...' : `Guardar Evaluación (${averageScore.toFixed(1)} / 100 pts)`}</span>
             </button>
           </div>
         </form>
@@ -1221,8 +1920,8 @@ function DocenteAuditoriaModal({ onClose }) {
       <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 md:p-8 relative">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
           <div>
-            <span className="text-xs font-bold text-indigo-600 uppercase">Panel Docente</span>
-            <h3 className="text-xl font-bold text-slate-900">Auditoría Completa de Evaluaciones</h3>
+            <span className="text-xs font-bold text-indigo-600 uppercase">Panel Docente Titular</span>
+            <h3 className="text-xl font-bold text-slate-900">Auditoría Completa de Coevaluaciones (0 a 100 pts)</h3>
           </div>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full cursor-pointer">
             ✕
@@ -1230,7 +1929,7 @@ function DocenteAuditoriaModal({ onClose }) {
         </div>
 
         {loading ? (
-          <p className="text-center py-10 text-xs text-slate-400">Cargando auditoría...</p>
+          <p className="text-center py-10 text-xs text-slate-400">Cargando auditoría desde PostgreSQL...</p>
         ) : audit.length === 0 ? (
           <p className="text-center py-10 text-xs text-slate-400">Aún no se han enviado evaluaciones entre compañeros.</p>
         ) : (
@@ -1242,9 +1941,22 @@ function DocenteAuditoriaModal({ onClose }) {
                     <strong className="text-indigo-600">{ev.evaluador_nombre}</strong> ({ev.evaluador_codigo}) evaluó a <strong className="text-slate-800">{ev.evaluado_nombre}</strong>
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-800">
-                    {Number(ev.nota_final).toFixed(2)} / 5.0
+                    {Number(ev.nota_final).toFixed(1)} / 100 pts
                   </span>
                 </div>
+                {ev.calificaciones && (ev.calificaciones.desktop !== undefined || ev.calificaciones.tablet !== undefined) && (
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    <span className="text-[11px] bg-white px-2 py-0.5 rounded-md border border-slate-200 font-semibold text-slate-700">
+                      💻 Desktop: <strong className="text-indigo-600">{ev.calificaciones.desktop}</strong>/100
+                    </span>
+                    <span className="text-[11px] bg-white px-2 py-0.5 rounded-md border border-slate-200 font-semibold text-slate-700">
+                      📱 Tablet: <strong className="text-purple-600">{ev.calificaciones.tablet}</strong>/100
+                    </span>
+                    <span className="text-[11px] bg-white px-2 py-0.5 rounded-md border border-slate-200 font-semibold text-slate-700">
+                      📲 Móvil: <strong className="text-emerald-600">{ev.calificaciones.movil}</strong>/100
+                    </span>
+                  </div>
+                )}
                 <p className="text-xs text-slate-600 italic bg-white p-2.5 rounded-xl border border-slate-100 mb-2">
                   "{ev.comentario}"
                 </p>
@@ -1338,15 +2050,24 @@ function GlobalRubricModal({ rubric, onClose }) {
  */
 function App() {
   const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('upds_session_user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('upds_session_user') : null;
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
   });
 
   const [currentView, setCurrentView] = useState(() => {
-    const saved = localStorage.getItem('upds_session_user');
-    if (!saved) return 'login';
-    const user = JSON.parse(saved);
-    return user.rol === 'docente' ? 'docente-students' : 'student-dashboard';
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('upds_session_user') : null;
+      if (!saved) return 'login';
+      const user = JSON.parse(saved);
+      if (!user) return 'login';
+      return user.rol === 'docente' ? 'docente-students' : 'student-dashboard';
+    } catch (e) {
+      return 'login';
+    }
   });
 
   const [selectedStudentId, setSelectedStudentId] = useState(null);
@@ -1357,12 +2078,18 @@ function App() {
   const [evaluatePeerTarget, setEvaluatePeerTarget] = useState(null);
 
   useEffect(() => {
-    api.getRubric().then(d => setRubric(d.rubrica));
+    api.getRubric()
+      .then(d => {
+        if (d && d.rubrica) setRubric(d.rubrica);
+      })
+      .catch(err => console.warn('No se pudo cargar la rúbrica en este momento:', err));
   }, []);
 
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
-    localStorage.setItem('upds_session_user', JSON.stringify(user));
+    try {
+      localStorage.setItem('upds_session_user', JSON.stringify(user));
+    } catch (e) {}
     if (user.rol === 'docente') {
       setCurrentView('docente-students');
     } else {
@@ -1372,7 +2099,9 @@ function App() {
 
   const handleLogout = () => {
     setCurrentUser(null);
-    localStorage.removeItem('upds_session_user');
+    try {
+      localStorage.removeItem('upds_session_user');
+    } catch (e) {}
     setSelectedStudentId(null);
     setCurrentView('login');
   };
@@ -1406,42 +2135,38 @@ function App() {
         currentView={currentView}
       />
 
-      {/* Contenedor Principal */}
+      {/* Contenedor Principal Garantizado sin Pantallas en Blanco */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
-        {currentView === 'login' && (
-          <LoginView
-            onLoginSuccess={handleLoginSuccess}
-            onGoRegister={() => setCurrentView('register')}
-          />
-        )}
-
-        {currentView === 'register' && (
-          <RegisterView
-            onRegisterSuccess={handleLoginSuccess}
-            onGoLogin={() => setCurrentView('login')}
-          />
-        )}
-
-        {currentView === 'docente-students' && currentUser?.rol === 'docente' && (
-          <DocenteDashboard
-            currentUser={currentUser}
-            onSelectStudent={handleSelectStudent}
-            onOpenAuditoria={() => setShowAuditoriaModal(true)}
-          />
-        )}
-
-        {currentView === 'student-detail' && currentUser?.rol === 'docente' && selectedStudentId && (
-          <StudentDetailView
-            studentId={selectedStudentId}
-            onBack={() => {
-              setSelectedStudentId(null);
-              setCurrentView('docente-students');
-            }}
-            onOpenLightbox={(url, title) => setLightboxImage({ url, title })}
-          />
-        )}
-
-        {currentView === 'student-dashboard' && currentUser?.rol === 'estudiante' && (
+        {!currentUser ? (
+          currentView === 'register' ? (
+            <RegisterView
+              onRegisterSuccess={handleLoginSuccess}
+              onGoLogin={() => setCurrentView('login')}
+            />
+          ) : (
+            <LoginView
+              onLoginSuccess={handleLoginSuccess}
+              onGoRegister={() => setCurrentView('register')}
+            />
+          )
+        ) : currentUser.rol === 'docente' ? (
+          selectedStudentId ? (
+            <StudentDetailView
+              studentId={selectedStudentId}
+              onBack={() => {
+                setSelectedStudentId(null);
+                setCurrentView('docente-students');
+              }}
+              onOpenLightbox={(url, title) => setLightboxImage({ url, title })}
+            />
+          ) : (
+            <DocenteDashboard
+              currentUser={currentUser}
+              onSelectStudent={handleSelectStudent}
+              onOpenAuditoria={() => setShowAuditoriaModal(true)}
+            />
+          )
+        ) : (
           <StudentDashboardView
             currentUser={currentUser}
             onOpenLightbox={(url, title) => setLightboxImage({ url, title })}
@@ -1478,6 +2203,7 @@ function App() {
           rubric={rubric}
           onClose={() => setEvaluatePeerTarget(null)}
           onSuccess={evaluatePeerTarget.onSuccessCallback}
+          onOpenLightbox={(url, title) => setLightboxImage({ url, title })}
         />
       )}
 
@@ -1494,7 +2220,20 @@ function App() {
   );
 }
 
-// Montar la aplicación React en el DOM
-const rootElement = document.getElementById('root');
-const root = ReactDOM.createRoot(rootElement);
-root.render(<App />);
+// Montar la aplicación React de forma segura cuando el elemento #root esté listo
+function mountApp() {
+  const rootElement = document.getElementById('root');
+  if (rootElement && !rootElement.dataset.mounted) {
+    rootElement.dataset.mounted = 'true';
+    const root = ReactDOM.createRoot(rootElement);
+    root.render(<App />);
+  }
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountApp);
+  } else {
+    mountApp();
+  }
+}

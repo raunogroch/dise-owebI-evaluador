@@ -14,7 +14,7 @@ import { JSDOM } from 'jsdom';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.join(__dirname, '..');
-const API_BASE = 'http://localhost:3000';
+const API_BASE = 'http://127.0.0.1:3000';
 
 // Helper para peticiones HTTP contra el backend en ejecución
 async function fetchAPI(endpoint, options = {}) {
@@ -37,26 +37,27 @@ describe('🎯 SUITE 1: Verificación de Estructura HTML y Recursos del Frontend
     htmlContent = fs.readFileSync(htmlPath, 'utf-8');
   });
 
-  it('1.1 Debe contener el elemento raíz #root para el montaje de React 18', () => {
-    assert.match(htmlContent, /<div\s+id=["']root["']\s*><\/div>/, 'Debe existir <div id="root"></div>');
+  it('1.1 Debe contener el elemento raíz #root para el montaje de React', () => {
+    assert.match(htmlContent, /<div\s+id=["']root["']/, 'Debe existir el contenedor <div id="root">');
   });
 
   it('1.2 Debe incluir Tailwind CSS para el diseño responsivo', () => {
     assert.match(htmlContent, /cdn\.tailwindcss\.com/, 'Debe incluir el script de Tailwind CSS');
   });
 
-  it('1.3 Debe cargar React 18 y ReactDOM 18', () => {
-    assert.match(htmlContent, /react@18.*react\.development\.js/, 'Debe cargar React 18 UMD');
-    assert.match(htmlContent, /react-dom@18.*react-dom\.development\.js/, 'Debe cargar ReactDOM 18 UMD');
+  it('1.3 Debe cargar el bundle de producción empaquetado de React', () => {
+    assert.match(htmlContent, /<script\s+src=["']js\/bundle\.js["']>/, 'Debe cargar js/bundle.js');
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'public', 'js', 'bundle.js')), 'El archivo bundle.js debe existir y estar compilado');
   });
 
-  it('1.4 Debe cargar Babel Standalone para transpilar componentes JSX en vivo', () => {
-    assert.match(htmlContent, /@babel\/standalone.*babel\.min\.js/, 'Debe cargar Babel Standalone');
+  it('1.4 El bundle generado debe contener React y ReactDOM empaquetados', () => {
+    const bundleContent = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'bundle.js'), 'utf-8');
+    assert.ok(bundleContent.length > 50000, 'El bundle debe tener un tamaño sustancial');
+    assert.ok(bundleContent.includes('raunogroch'), 'El bundle debe contener las vistas con el docente raunogroch');
   });
 
-  it('1.5 Debe enlazar el cliente api.js y el componente App.jsx con tipo text/babel', () => {
-    assert.match(htmlContent, /<script\s+src=["']js\/api\.js["']>/, 'Debe cargar api.js');
-    assert.match(htmlContent, /<script\s+type=["']text\/babel["']\s+src=["']js\/App\.jsx["']>/, 'Debe cargar App.jsx con type="text/babel"');
+  it('1.5 Debe incluir un mensaje o loader inicial de reserva en #root para evitar pantallas en blanco', () => {
+    assert.match(htmlContent, /Cargando Sistema de Evaluación/, 'Debe incluir un loader para evitar pantallas en blanco');
   });
 });
 
@@ -154,8 +155,9 @@ describe('🔐 SUITE 3: Pruebas de Autenticación y Login (Docente y Estudiante)
   });
 });
 
-describe('🎓 SUITE 4: Pruebas del Registro de Estudiantes', () => {
+describe('🎓 SUITE 4: Pruebas del Registro de Estudiantes y Creación de Carpetas', () => {
   const uniqueSuffix = Date.now();
+  let newStudentId;
   const testStudent = {
     username: `test_est_${uniqueSuffix}`,
     nombre: `Estudiante Prueba ${uniqueSuffix}`,
@@ -178,9 +180,19 @@ describe('🎓 SUITE 4: Pruebas del Registro de Estudiantes', () => {
     assert.strictEqual(data.user.rol, 'estudiante');
     assert.strictEqual(data.user.username, testStudent.username);
     assert.strictEqual(data.user.email, testStudent.email);
+    newStudentId = data.user.id;
   });
 
-  it('4.2 El estudiante recién registrado debe poder iniciar sesión con sus credenciales', async () => {
+  it('4.2 Al registrarse el estudiante se deben crear en disco su carpeta y las 3 subcarpetas (desktop, tablet, movil)', () => {
+    assert.ok(newStudentId, 'Debe existir el ID del estudiante recién registrado');
+    const studentFolder = path.join(ROOT_DIR, 'backend', 'uploads', 'estudiantes', String(newStudentId));
+    assert.ok(fs.existsSync(studentFolder), 'La carpeta del estudiante debe existir en backend/uploads/estudiantes/<id>');
+    assert.ok(fs.existsSync(path.join(studentFolder, 'desktop')), 'Debe existir la subcarpeta desktop');
+    assert.ok(fs.existsSync(path.join(studentFolder, 'tablet')), 'Debe existir la subcarpeta tablet');
+    assert.ok(fs.existsSync(path.join(studentFolder, 'movil')), 'Debe existir la subcarpeta movil');
+  });
+
+  it('4.3 El estudiante recién registrado debe poder iniciar sesión con sus credenciales', async () => {
     const { status, ok, data } = await fetchAPI('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -193,7 +205,7 @@ describe('🎓 SUITE 4: Pruebas del Registro de Estudiantes', () => {
     assert.strictEqual(data.user.rol, 'estudiante');
   });
 
-  it('4.3 Intento de registrar el mismo username o correo debe fallar con 400', async () => {
+  it('4.4 Intento de registrar el mismo username o correo debe fallar con 400', async () => {
     const { status, ok, data } = await fetchAPI('/api/auth/register-estudiante', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -240,7 +252,7 @@ describe('📋 SUITE 5: Pruebas de la Vista Docente: Sección Estudiantes Regist
   });
 });
 
-describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tablet, Móvil)', () => {
+describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tablet, Móvil) y Registro Automático', () => {
   let targetStudentId;
   let uploadedImageId;
 
@@ -257,10 +269,27 @@ describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tabl
     </svg>
   `).toString('base64');
 
-  it('6.1 Carga de imagen en la sección Desktop', async () => {
+  it('6.1 Seguridad de Rol: Un estudiante no puede cargar fotos; solo el docente titular está autorizado (403 Forbidden)', async () => {
     const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/imagenes`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'estudiante' },
+      body: JSON.stringify({
+        seccion: 'desktop',
+        filename: 'hack_attempt.svg',
+        base64Data: sampleBase64,
+        solicitanteRol: 'estudiante'
+      })
+    });
+
+    assert.strictEqual(status, 403, 'Debe rechazar con código 403 Prohibido');
+    assert.strictEqual(ok, false);
+    assert.ok(data.error.includes('docente titular'));
+  });
+
+  it('6.2 Carga de imagen por el docente en la subcarpeta Desktop del estudiante', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/imagenes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
       body: JSON.stringify({
         seccion: 'desktop',
         filename: 'test_desktop_view.svg',
@@ -272,18 +301,18 @@ describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tabl
     assert.strictEqual(status, 201);
     assert.strictEqual(ok, true);
     assert.strictEqual(data.imagen.seccion, 'desktop');
-    assert.ok(data.imagen.ruta_archivo.startsWith('uploads/'));
+    assert.ok(data.imagen.ruta_archivo.includes('/desktop/'), 'La ruta debe ubicarse en la subcarpeta desktop');
     uploadedImageId = data.imagen.id;
 
-    // Verificar existencia física del archivo
+    // Verificar existencia física del archivo dentro de backend/uploads/estudiantes/<id>/desktop/
     const fullDiskPath = path.join(ROOT_DIR, 'backend', data.imagen.ruta_archivo);
-    assert.ok(fs.existsSync(fullDiskPath), 'El archivo físico debe haberse guardado en backend/uploads/');
+    assert.ok(fs.existsSync(fullDiskPath), 'El archivo físico debe haberse guardado en la subcarpeta desktop del estudiante');
   });
 
-  it('6.2 Carga de imagen en la sección Tablet', async () => {
+  it('6.3 Carga de imagen por el docente en la subcarpeta Tablet', async () => {
     const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/imagenes`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
       body: JSON.stringify({
         seccion: 'tablet',
         filename: 'test_tablet_view.svg',
@@ -295,12 +324,13 @@ describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tabl
     assert.strictEqual(status, 201);
     assert.strictEqual(ok, true);
     assert.strictEqual(data.imagen.seccion, 'tablet');
+    assert.ok(data.imagen.ruta_archivo.includes('/tablet/'));
   });
 
-  it('6.3 Carga de imagen en la sección Móvil', async () => {
+  it('6.4 Carga de imagen por el docente en la subcarpeta Móvil', async () => {
     const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/imagenes`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
       body: JSON.stringify({
         seccion: 'movil',
         filename: 'test_movil_view.svg',
@@ -312,9 +342,34 @@ describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tabl
     assert.strictEqual(status, 201);
     assert.strictEqual(ok, true);
     assert.strictEqual(data.imagen.seccion, 'movil');
+    assert.ok(data.imagen.ruta_archivo.includes('/movil/'));
   });
 
-  it('6.4 El detalle del estudiante debe reflejar las imágenes en sus respectivas secciones', async () => {
+  it('6.5 Botón de registro automático: /api/estudiantes/:id/sincronizar-imagenes escanea y registra imágenes en PostgreSQL para evaluación', async () => {
+    // Simular que el docente colocó un archivo nuevo directamente en la subcarpeta movil
+    const movilDir = path.join(ROOT_DIR, 'backend', 'uploads', 'estudiantes', String(targetStudentId), 'movil');
+    fs.mkdirSync(movilDir, { recursive: true });
+    const directFile = path.join(movilDir, 'maqueta_manual_disco.svg');
+    fs.writeFileSync(directFile, `<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="40" fill="green"/></svg>`);
+
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/sincronizar-imagenes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' }
+    });
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    assert.strictEqual(data.success, true);
+    assert.ok(data.totalImagenes > 0, 'Debe haber imágenes registradas para el estudiante');
+    assert.ok(data.message.includes('Sincronización completada'));
+
+    // Limpiar archivo simulado si existe
+    if (fs.existsSync(directFile)) {
+      try { fs.unlinkSync(directFile); } catch (e) {}
+    }
+  });
+
+  it('6.6 El detalle del estudiante debe reflejar las imágenes en sus respectivas subcarpetas', async () => {
     const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}`);
     assert.strictEqual(status, 200);
     assert.strictEqual(ok, true);
@@ -323,10 +378,11 @@ describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tabl
     assert.ok(data.student.imagenes.movil.length > 0, 'Debe haber imágenes en Móvil');
   });
 
-  it('6.5 Eliminación de imagen debe remover el registro en PostgreSQL y el archivo físico', async () => {
+  it('6.7 Eliminación de imagen debe remover el registro en PostgreSQL y el archivo físico de la subcarpeta', async () => {
     assert.ok(uploadedImageId, 'Debe existir una imagen subida para eliminar');
     const { status, ok, data } = await fetchAPI(`/api/imagenes/${uploadedImageId}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: { 'x-user-role': 'docente' }
     });
 
     assert.strictEqual(status, 200);
@@ -340,9 +396,10 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
   let studentBId;
 
   before(async () => {
-    const { data } = await fetchAPI('/api/estudiantes');
-    studentAId = data.students[0].id;
-    studentBId = data.students[1].id;
+    const { data } = await fetchAPI('/api/estudiantes', { headers: { 'x-user-role': 'docente' } });
+    const unconfirmed = data.students.filter(s => !s.calificacion_confirmada);
+    studentAId = unconfirmed[0].id;
+    studentBId = unconfirmed[1].id;
   });
 
   it('7.1 /api/rubrica debe devolver los 4 criterios oficiales y sus pesos deben sumar exactamente 100%', async () => {
@@ -356,7 +413,22 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
     assert.strictEqual(totalWeight, 100, 'La ponderación total de la rúbrica debe ser exactamente 100%');
   });
 
-  it('7.2 Un estudiante debe poder evaluar a un compañero de su mismo equipo', async () => {
+  it('7.2 /api/estudiantes/:id/pares debe incluir a los compañeros y sus imágenes cargadas por sección', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${studentAId}/pares`);
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    assert.ok(Array.isArray(data.peers), 'Debe retornar un arreglo de compañeros');
+    if (data.peers.length > 0) {
+      const peer = data.peers[0];
+      assert.ok(peer.imagenes, 'Cada compañero debe incluir el objeto imagenes');
+      assert.ok(Array.isArray(peer.imagenes.desktop), 'Debe incluir arreglo de imágenes desktop');
+      assert.ok(Array.isArray(peer.imagenes.tablet), 'Debe incluir arreglo de imágenes tablet');
+      assert.ok(Array.isArray(peer.imagenes.movil), 'Debe incluir arreglo de imágenes movil');
+    }
+  });
+
+  it('7.3 Un estudiante debe poder evaluar a un compañero en escala de 0 a 100 por cada vista (Desktop, Tablet, Móvil)', async () => {
     const { status, ok, data } = await fetchAPI('/api/evaluaciones', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -364,30 +436,49 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
         evaluadorId: studentAId,
         evaluadoId: studentBId,
         calificaciones: {
-          crit_tecnico: 5,     // 5 * 0.30 = 1.50
-          crit_puntualidad: 4, // 4 * 0.25 = 1.00
-          crit_comunicacion: 5,// 5 * 0.25 = 1.25
-          crit_iniciativa: 4   // 4 * 0.20 = 0.80
-          // Total esperado = 4.55
+          desktop: 90, // 90 pts
+          tablet: 85,  // 85 pts
+          movil: 95    // 95 pts
+          // Promedio esperado = (90 + 85 + 95) / 3 = 90.00
         },
-        comentario: 'Excelente colaboración técnica en la maquetación CSS y gran puntualidad en los sprints.'
+        comentario: 'Excelente trabajo en las tres vistas responsivas, muy buen uso de CSS Grid y diseño Mobile-First.'
       })
     });
 
     assert.strictEqual(status, 200);
     assert.strictEqual(ok, true);
     assert.strictEqual(data.success, true);
-    assert.strictEqual(Number(data.evaluacion.nota_final), 4.55, 'La nota calculada debe ser exactamente 4.55');
+    assert.strictEqual(Number(data.evaluacion.nota_final), 90.00, 'La nota calculada debe ser exactamente 90.00');
+    assert.strictEqual(data.evaluacion.calificaciones_json.desktop, 90);
+    assert.strictEqual(data.evaluacion.calificaciones_json.tablet, 85);
+    assert.strictEqual(data.evaluacion.calificaciones_json.movil, 95);
   });
 
-  it('7.3 Regla de negocio: Un estudiante NO debe poder autoevaluarse a sí mismo', async () => {
+  it('7.4 La base de datos debe soportar nota máxima de 100.00 sin error de desbordamiento numérico', async () => {
+    const { status, ok, data } = await fetchAPI('/api/evaluaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        evaluadorId: studentAId,
+        evaluadoId: studentBId,
+        calificaciones: { desktop: 100, tablet: 100, movil: 100 },
+        comentario: 'Maquetación perfecta al 100% en todas las vistas responsivas.'
+      })
+    });
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    assert.strictEqual(Number(data.evaluacion.nota_final), 100.00, 'La nota debe ser 100.00 pts');
+  });
+
+  it('7.5 Regla de negocio: Un estudiante NO debe poder autoevaluarse a sí mismo', async () => {
     const { status, ok, data } = await fetchAPI('/api/evaluaciones', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         evaluadorId: studentAId,
         evaluadoId: studentAId, // Mismo ID
-        calificaciones: { crit_tecnico: 5, crit_puntualidad: 5, crit_comunicacion: 5, crit_iniciativa: 5 },
+        calificaciones: { desktop: 100, tablet: 100, movil: 100 },
         comentario: 'Intento de autoevaluación fraudulenta.'
       })
     });
@@ -397,7 +488,7 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
     assert.ok(data.error.includes('no puede evaluarse a sí mismo'));
   });
 
-  it('7.4 /api/evaluaciones/auditoria debe permitir al Docente auditar quién calificó a quién', async () => {
+  it('7.6 /api/evaluaciones/auditoria debe permitir al Docente auditar quién calificó a quién con la escala 0 a 100', async () => {
     const { status, ok, data } = await fetchAPI('/api/evaluaciones/auditoria');
 
     assert.strictEqual(status, 200);
@@ -409,6 +500,177 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
     assert.ok(record.evaluador_nombre, 'Debe revelar el nombre del evaluador para el docente');
     assert.ok(record.evaluado_nombre, 'Debe revelar el nombre del evaluado');
     assert.ok(record.nota_final, 'Debe contener la nota final calculada');
+  });
+
+  it('7.7 Privacidad y Confidencialidad: Un estudiante ajeno NO puede ver las notas ni evaluaciones de un compañero', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${studentBId}`, {
+      headers: { 'x-user-role': 'estudiante', 'x-user-id': String(studentAId) }
+    });
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    assert.strictEqual(data.student.notaPrivada, true, 'Debe marcar notaPrivada como true');
+    assert.strictEqual(data.student.promedioNota, undefined, 'No debe exponer promedioNota a otro estudiante');
+    assert.strictEqual(data.student.evaluacionesRecibidas, undefined, 'No debe exponer evaluacionesRecibidas a otro estudiante');
+  });
+
+  it('7.8 El Docente siempre tiene acceso a la nota oficial y las evaluaciones recibidas', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${studentBId}`, {
+      headers: { 'x-user-role': 'docente' }
+    });
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    assert.ok(data.student.promedioNota !== undefined, 'El docente debe poder ver promedioNota');
+    assert.ok(Array.isArray(data.student.evaluacionesRecibidas), 'El docente debe poder ver evaluacionesRecibidas');
+  });
+
+  it('7.9 El propio estudiante es quien puede ver su nota cuando los demás terminan de evaluar', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${studentBId}`, {
+      headers: { 'x-user-role': 'estudiante', 'x-user-id': String(studentBId) }
+    });
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    assert.strictEqual(data.student.id, studentBId);
+    assert.ok('evaluacionFinalizada' in data.student, 'Debe indicar el estado de finalización de evaluaciones');
+  });
+});
+
+describe('📊 SUITE 8: Formato Tabla y Bloqueo de Calificaciones Confirmadas por el Docente', () => {
+  let targetStudentId;
+  let peerStudentId;
+
+  before(async () => {
+    const ts = Date.now();
+    const regTarget = await fetchAPI('/api/auth/register-estudiante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: `target_conf_${ts}`,
+        nombre: `Estudiante Para Confirmar ${ts}`,
+        email: `target_${ts}@estudiantes.upds.edu.bo`,
+        password: 'pass123',
+        codigo: `CONF-${ts.toString().slice(-4)}`,
+        grupo: 'Equipo Alpha - E-Commerce'
+      })
+    });
+    targetStudentId = regTarget.data.user.id;
+
+    const regPeer = await fetchAPI('/api/auth/register-estudiante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: `peer_conf_${ts}`,
+        nombre: `Compañero Evaluador ${ts}`,
+        email: `peer_${ts}@estudiantes.upds.edu.bo`,
+        password: 'pass123',
+        codigo: `PEER-${ts.toString().slice(-4)}`,
+        grupo: 'Equipo Alpha - E-Commerce'
+      })
+    });
+    peerStudentId = regPeer.data.user.id;
+  });
+
+  it('8.1 El código del frontend debe renderizar la lista de estudiantes en formato tabla <table>', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('<table'), 'Debe incluir la etiqueta <table');
+    assert.ok(appCode.includes('data-testid="tabla-estudiantes"'), 'Debe incluir el identificador de tabla de estudiantes');
+    assert.ok(appCode.includes('<thead'), 'Debe incluir thead semántico');
+    assert.ok(appCode.includes('<tbody'), 'Debe incluir tbody semántico');
+  });
+
+  it('8.2 La tabla debe incluir columnas de Estudiante, Código, Equipo, Maquetas, Coevaluación y Estado Calificación', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('Maquetas (D / T / M)'), 'Debe incluir columna de Maquetas (D / T / M)');
+    assert.ok(appCode.includes('Coevaluación Recibida'), 'Debe incluir columna de Coevaluación Recibida');
+    assert.ok(appCode.includes('Estado Calificación'), 'Debe incluir columna de Estado Calificación');
+  });
+
+  it('8.3 Endpoint /api/estudiantes/:id/confirmar-calificacion debe rechazar intentos sin rol docente', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/confirmar-calificacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'estudiante' },
+      body: JSON.stringify({ solicitanteRol: 'estudiante' })
+    });
+
+    assert.strictEqual(status, 403, 'Debe devolver código 403 Forbidden');
+    assert.strictEqual(ok, false);
+    assert.ok(data.error.includes('Únicamente el docente titular'));
+  });
+
+  it('8.4 El Docente debe poder confirmar la calificación de un estudiante exitosamente', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/confirmar-calificacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ solicitanteRol: 'docente' })
+    });
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    assert.strictEqual(data.success, true);
+    assert.strictEqual(data.calificacion_confirmada, true);
+    assert.ok(data.fecha_confirmacion);
+  });
+
+  it('8.5 Una vez confirmada por el docente, la calificación NO PODRÁ MODIFICARSE (debe ser rechazada con 400)', async () => {
+    const { status, ok, data } = await fetchAPI('/api/evaluaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        evaluadorId: peerStudentId,
+        evaluadoId: targetStudentId, // Estudiante cuya calificación ya fue confirmada
+        calificaciones: { desktop: 50, tablet: 50, movil: 50 },
+        comentario: 'Intento de modificar una calificación ya confirmada y cerrada por el docente.'
+      })
+    });
+
+    assert.strictEqual(status, 400, 'Debe rechazar la modificación con 400');
+    assert.strictEqual(ok, false);
+    assert.ok(data.error.includes('ya fue confirmada y cerrada por el docente titular'));
+  });
+
+  it('8.6 /api/estudiantes debe reportar calificacion_confirmada = true para el estudiante confirmado', async () => {
+    const { status, ok, data } = await fetchAPI('/api/estudiantes', {
+      headers: { 'x-user-role': 'docente' }
+    });
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    const confirmed = data.students.find(s => s.id === targetStudentId);
+    assert.ok(confirmed, 'El estudiante debe existir');
+    assert.strictEqual(confirmed.calificacion_confirmada, true);
+  });
+
+  it('8.7 /api/estudiantes/:id/pares debe reflejar calificacion_confirmada = true para advertir al frontend', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${peerStudentId}/pares`);
+
+    assert.strictEqual(status, 200);
+    assert.strictEqual(ok, true);
+    const targetPeer = data.peers.find(p => p.id === targetStudentId);
+    if (targetPeer) {
+      assert.strictEqual(targetPeer.calificacion_confirmada, true);
+    }
+  });
+
+  it('8.8 El frontend contiene los controles de bloqueo cuando la calificación está confirmada', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('🔒 Calificación Confirmada'), 'Debe renderizar etiqueta de confirmada');
+    assert.ok(appCode.includes('🔒 Cerrada'), 'Debe mostrar badge de cerrada');
+    assert.ok(appCode.includes('No se permiten más modificaciones'), 'Debe mostrar mensaje de bloqueo');
+  });
+
+  it('8.9 En la sesión del estudiante, sus compañeros de equipo deben mostrarse en formato tabla (data-testid="tabla-companeros")', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('data-testid="tabla-companeros"'), 'La lista de compañeros debe usar formato tabla con data-testid="tabla-companeros"');
+    assert.ok(appCode.includes('Compañero de Equipo'), 'La cabecera de la tabla debe indicar Compañero de Equipo');
+  });
+
+  it('8.10 La tabla de compañeros de los estudiantes debe contener columnas: Compañero de Equipo, Estado Tu Evaluación, Nota Asignada, Estado Docente y Acción', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('Estado Tu Evaluación'), 'Debe contener columna de Estado Tu Evaluación');
+    assert.ok(appCode.includes('Nota Asignada'), 'Debe contener columna de Nota Asignada');
+    assert.ok(appCode.includes('Estado Docente'), 'Debe contener columna de Estado Docente');
   });
 });
 

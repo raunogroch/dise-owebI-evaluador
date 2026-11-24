@@ -1,15 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sistema de Evaluación y Portafolio | React 18 & SQLite - UPDS</title>
-
+  <title>Sistema de Evaluación y Portafolio | React 18 & PostgreSQL - UPDS</title>
+  
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    if(typeof tailwind !== 'undefined') {
+    if (typeof tailwind !== 'undefined') {
       tailwind.config = {
         theme: {
           extend: {
@@ -24,31 +23,25 @@
             }
           }
         }
-    };
+      };
     }
   </script>
-
+  
   <!-- Estilos Personalizados -->
   <link rel="stylesheet" href="css/styles.css">
-
-  <!-- React 18 & ReactDOM UMD -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-
-  <!-- Babel Standalone para transpilar JSX en tiempo real -->
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
-  <!-- Cliente API REST -->
-  <script src="js/api.js"></script>
 </head>
-
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased">
 
-  <!-- Contenedor Raíz de React -->
-  <div id="root"></div>
+  <!-- Contenedor Raíz de React con indicador de carga inicial -->
+  <div id="root">
+    <div class="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+      <div class="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+      <h2 class="text-base font-bold text-slate-800">Cargando Sistema de Evaluación...</h2>
+      <p class="text-xs text-slate-400 mt-1">Iniciando aplicación React 18</p>
+    </div>
+  </div>
 
-  <!-- Aplicación React 18 con JSX -->
-  <script type="text/babel" src="js/App.jsx"></script>
+  <!-- Aplicación React 18 Empaquetada y Lista para Ejecución Inmediata -->
+  <script src="js/bundle.js"></script>
 </body>
-
 </html>

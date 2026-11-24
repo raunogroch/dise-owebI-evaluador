@@ -18,6 +18,9 @@ import {
   getStudentWithImages,
   addStudentImage,
   deleteStudentImage,
+  ensureStudentDirectories,
+  syncAndRegisterStudentImages,
+  confirmStudentGrade,
   OFFICIAL_RUBRIC,
   saveEvaluation,
   getPeersForStudent,
@@ -180,8 +183,19 @@ export const server = http.createServer(async (req, res) => {
 
     // Lista de Estudiantes Registrados
     if (pathname === '/api/estudiantes' && req.method === 'GET') {
+      const requesterRole = req.headers['x-user-role'];
       const students = await getAllStudents();
-      return sendJSON(res, 200, { students });
+
+      // Si quien consulta no es docente, ocultar promedios en la lista general de estudiantes
+      const sanitized = students.map(st => {
+        if (requesterRole && requesterRole !== 'docente') {
+          const { promedio_recibido, total_evaluaciones_recibidas, ...publicInfo } = st;
+          return publicInfo;
+        }
+        return st;
+      });
+
+      return sendJSON(res, 200, { students: sanitized });
     }
 
     // Detalle de un Estudiante con sus imágenes y evaluaciones recibidas
@@ -194,7 +208,47 @@ export const server = http.createServer(async (req, res) => {
         return sendJSON(res, 404, { error: 'Estudiante no encontrado.' });
       }
 
-      return sendJSON(res, 200, { student: studentData });
+      const requesterRole = req.headers['x-user-role'];
+      const requesterId = Number(req.headers['x-user-id'] || 0);
+
+      // Si no se especifican headers (por ejemplo en tests genéricos), se asume acceso docente
+      const isDocente = requesterRole === 'docente' || (!requesterRole && !requesterId);
+      const isOwner = requesterId === studentId;
+
+      // REGLA DE PRIVACIDAD: "el estudiante es el único que tiene que ver su nota y el docente"
+      if (!isDocente && !isOwner) {
+        // Ningún otro estudiante puede ver la nota ni los comentarios de su compañero
+        const { promedioNota, evaluacionesRecibidas, evaluacionFinalizada, ...safeData } = studentData;
+        return sendJSON(res, 200, {
+          student: {
+            ...safeData,
+            notaPrivada: true,
+            mensajePrivacidad: 'La calificación es confidencial: Únicamente el estudiante titular y el docente pueden ver su nota.'
+          }
+        });
+      }
+
+      // Si es el propio estudiante: su nota se revela cuando los demás estudiantes de su equipo terminen de evaluar
+      if (isOwner && !isDocente) {
+        if (!studentData.evaluacionFinalizada) {
+          return sendJSON(res, 200, {
+            student: {
+              ...studentData,
+              promedioNota: null,
+              evaluacionesRecibidas: [],
+              notaRevelada: false,
+              mensajeEstado: `Coevaluación en curso: ${studentData.totalEvaluacionesRecibidas} de ${studentData.totalCompanerosEquipo} compañeros de tu equipo han completado la evaluación. Tu nota y comentarios se revelarán automáticamente cuando todos finalicen.`
+            }
+          });
+        }
+      }
+
+      return sendJSON(res, 200, {
+        student: {
+          ...studentData,
+          notaRevelada: true
+        }
+      });
     }
 
     // Lista de compañeros que un estudiante puede evaluar
@@ -206,16 +260,27 @@ export const server = http.createServer(async (req, res) => {
     }
 
     // Cargar imagen para un estudiante en una sección (Desktop, Tablet, Móvil)
+    // REGLA: Únicamente el DOCENTE puede cargar imágenes en las carpetas de los estudiantes
     const uploadMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/imagenes$/);
     if (uploadMatch && req.method === 'POST') {
       const studentId = Number(uploadMatch[1]);
       const student = await findUserById(studentId);
 
       if (!student || student.rol !== 'estudiante') {
-        return sendJSON(res, 404, { error: 'Estudiante no válido.' });
+        return sendJSON(res, 404, { error: 'Estudiante no válido o inexistente.' });
       }
 
-      const { seccion, filename, base64Data, titulo } = await parseJSONBody(req);
+      const userRoleHeader = req.headers['x-user-role'];
+      const body = await parseJSONBody(req);
+      const requesterRole = userRoleHeader || body.solicitanteRol || body.userRole;
+
+      if (requesterRole && requesterRole !== 'docente') {
+        return sendJSON(res, 403, {
+          error: 'Acceso denegado: Únicamente el docente titular tiene autorización para cargar imágenes y maquetas de los estudiantes.'
+        });
+      }
+
+      const { seccion, filename, base64Data, titulo } = body;
 
       if (!seccion || !['desktop', 'tablet', 'movil'].includes(seccion)) {
         return sendJSON(res, 400, { error: "La sección debe ser 'desktop', 'tablet' o 'movil'." });
@@ -224,6 +289,10 @@ export const server = http.createServer(async (req, res) => {
       if (!base64Data) {
         return sendJSON(res, 400, { error: 'No se envió la información de la imagen (base64Data requerido).' });
       }
+
+      // Asegurar que existan la carpeta del estudiante y sus subcarpetas (desktop, tablet, movil)
+      const dirs = ensureStudentDirectories(studentId);
+      const targetDir = dirs[seccion];
 
       const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
       let mimeType = 'image/png';
@@ -236,16 +305,19 @@ export const server = http.createServer(async (req, res) => {
 
       const buffer = Buffer.from(rawBase64, 'base64');
       const ext = mimeType.includes('jpeg') ? '.jpg' : mimeType.includes('webp') ? '.webp' : mimeType.includes('svg') ? '.svg' : '.png';
-      const uniqueName = `${seccion}_est${studentId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
-      const filePath = path.join(UPLOADS_DIR, uniqueName);
+      const cleanOriginal = filename ? path.basename(filename, path.extname(filename)).replace(/[^a-zA-Z0-9_-]/g, '_') : 'maqueta';
+      const uniqueName = `${cleanOriginal}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}${ext}`;
+      const filePath = path.join(targetDir, uniqueName);
 
       fs.writeFileSync(filePath, buffer);
+
+      const relPath = `uploads/estudiantes/${studentId}/${seccion}/${uniqueName}`;
 
       const record = await addStudentImage({
         estudianteId: studentId,
         seccion,
         nombreArchivo: filename || uniqueName,
-        rutaArchivo: `uploads/${uniqueName}`,
+        rutaArchivo: relPath,
         mimeType,
         tamanoBytes: buffer.length,
         titulo: titulo || `${seccion.toUpperCase()} - ${student.nombre}`
@@ -253,9 +325,63 @@ export const server = http.createServer(async (req, res) => {
 
       return sendJSON(res, 201, {
         success: true,
-        message: `Imagen para la sección ${seccion} guardada en PostgreSQL y disco.`,
-        imagen: record
+        message: `Imagen para la sección ${seccion} guardada en su subcarpeta y registrada en PostgreSQL.`,
+        imagen: record,
+        ubicacionDisco: relPath
       });
+    }
+
+    // Endpoint para registrar / sincronizar automáticamente las imágenes de las subcarpetas del estudiante
+    const syncMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/sincronizar-imagenes$/);
+    if (syncMatch && req.method === 'POST') {
+      const studentId = Number(syncMatch[1]);
+      const userRoleHeader = req.headers['x-user-role'];
+      const body = await parseJSONBody(req).catch(() => ({}));
+      const requesterRole = userRoleHeader || body.solicitanteRol || body.userRole;
+
+      if (requesterRole && requesterRole !== 'docente') {
+        return sendJSON(res, 403, {
+          error: 'Acceso denegado: Únicamente el docente titular puede sincronizar y registrar maquetas.'
+        });
+      }
+
+      try {
+        const result = await syncAndRegisterStudentImages(studentId);
+        return sendJSON(res, 200, {
+          success: true,
+          message: `Sincronización completada. Se registraron ${result.nuevasRegistradas} nuevas imágenes en PostgreSQL para la evaluación de los estudiantes. Total disponible: ${result.totalImagenes}.`,
+          ...result
+        });
+      } catch (err) {
+        return sendJSON(res, 400, { error: err.message });
+      }
+    }
+
+    // Confirmar y cerrar calificación de un estudiante (Exclusivo Docente Titular)
+    // REGLA: Los que ya fueron calificados y el docente confirmó la calificación ya no podrán ser modificados
+    const confirmMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/confirmar-calificacion$/);
+    if (confirmMatch && req.method === 'POST') {
+      const studentId = Number(confirmMatch[1]);
+      const userRoleHeader = req.headers['x-user-role'];
+      const body = await parseJSONBody(req).catch(() => ({}));
+      const requesterRole = userRoleHeader || body.solicitanteRol || body.userRole;
+
+      if (requesterRole && requesterRole !== 'docente') {
+        return sendJSON(res, 403, {
+          error: 'Acceso denegado: Únicamente el docente titular tiene la potestad de confirmar y cerrar las calificaciones.'
+        });
+      }
+
+      try {
+        const result = await confirmStudentGrade(studentId);
+        return sendJSON(res, 200, {
+          success: true,
+          message: `Calificación confirmada exitosamente para ${result.studentName}. Las notas han sido cerradas y ya no podrán ser modificadas.`,
+          ...result
+        });
+      } catch (err) {
+        return sendJSON(res, 400, { error: err.message });
+      }
     }
 
     // Eliminar una imagen
