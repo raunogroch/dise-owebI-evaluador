@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Evaluación y Portafolio | UPDS</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f8fafc;
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 24px;
+      padding: 40px;
+      max-width: 580px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05);
+      border: 1px solid #e2e8f0;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      background: #eef2ff;
+      color: #4f46e5;
+      font-size: 12px;
+      font-weight: bold;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 24px;
+      font-weight: 900;
+      margin: 0 0 10px;
+      color: #0f172a;
+    }
+    p {
+      font-size: 14px;
+      color: #64748b;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .btn {
+      display: inline-block;
+      background: #4f46e5;
+      color: #ffffff;
+      padding: 14px 28px;
+      border-radius: 14px;
+      text-decoration: none;
+      font-weight: bold;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    .btn:hover {
+      background: #4338ca;
+    }
+    .info {
+      margin-top: 24px;
+      padding: 16px;
+      background: #f1f5f9;
+      border-radius: 16px;
+      font-size: 12px;
+      text-align: left;
+      color: #334155;
+    }
+    .info strong {
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">🐘 PostgreSQL en Docker Activo (Puerto 5433)</span>
+    <h1>Sistema de Evaluación y Portafolio Web</h1>
+    <p>
+      Plataforma con Frontend en <strong>React 18</strong> y Backend Node.js con persistencia en <strong>PostgreSQL (Docker)</strong>. El primer usuario registrado es el <strong>Docente</strong> con usuario <code>raunogroch</code> y contraseña <code>admin123</code>. Los estudiantes se registran para participar. El docente gestiona los estudiantes registrados y carga capturas en las 3 secciones: <strong>Desktop</strong>, <strong>Tablet</strong> y <strong>Móvil</strong>.
+    </p>
+    <a href="http://localhost:3000" class="btn">Abrir Sistema en http://localhost:3000 🚀</a>
+    <div class="info">
+      <div>👑 <strong>Docente (Primer Usuario):</strong> <code>raunogroch</code> / <code>admin123</code></div>
+      <div>🐳 <strong>Base de datos Docker:</strong> <code>upds_evaluacion_postgres</code> (Puerto 5433)</div>
+      <div>💻 <strong>Comando backend:</strong> <code>npm start</code></div>
+    </div>
+  </div>
+</body>
+</html>
