@@ -8,7 +8,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { WebSocketServer, WebSocket } from 'ws';
 import {
   initDatabase,
   findUserByUsernameOrEmail,
@@ -24,15 +27,93 @@ import {
   OFFICIAL_RUBRIC,
   saveEvaluation,
   getPeersForStudent,
-  getAllEvaluationsAudit
+  getAllEvaluationsAudit,
+  resetAndCleanDatabase,
+  updateEvaluationState
 } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
+
+export function getLocalNetworkIP() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return '127.0.0.1';
+}
+
+/**
+ * Optimización de imágenes en el servidor:
+ * Reduce el peso y escala a resolución estándar para optimizar ancho de banda en la red local
+ */
+export function optimizeImageFile(filePath) {
+  try {
+    const ext = path.extname(filePath).toLowerCase();
+    if (['.jpg', '.jpeg', '.png'].includes(ext)) {
+      if (process.platform === 'darwin') {
+        // En macOS, sips escala la dimensión máxima a 1920px manteniendo la proporción
+        execSync(`sips -Z 1920 "${filePath}" 2>/dev/null`, { timeout: 3000 });
+      }
+    }
+  } catch (err) {
+    // Si la herramienta no está disponible, mantener el archivo tal como está
+  }
+}
+
+// Clientes conectados a Server-Sent Events (SSE) para sincronización en tiempo real
+export const sseClients = new Set();
+export let wss = null;
+
+/**
+ * Difunde un evento a todos los equipos/navegadores de estudiantes y docentes conectados vía WebSockets y SSE
+ */
+export function broadcastEvent(type, payload = {}) {
+  const timestamp = Date.now();
+  const eventData = { type, payload, timestamp };
+
+  // 1. Difusión en tiempo real por WebSockets (Sockets nativos bidireccionales)
+  if (wss && wss.clients) {
+    const wsMsg = JSON.stringify(eventData);
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        try {
+          client.send(wsMsg);
+        } catch (e) {}
+      }
+    }
+  }
+
+  // 2. Difusión complementaria por Server-Sent Events (SSE)
+  const message = `data: ${JSON.stringify(eventData)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(message);
+    } catch (e) {
+      sseClients.delete(client);
+    }
+  }
+}
+
+// Keepalive periódico para mantener activas las conexiones SSE en la red local
+setInterval(() => {
+  for (const client of sseClients) {
+    try {
+      client.write(': keepalive\n\n');
+    } catch (e) {
+      sseClients.delete(client);
+    }
+  }
+}, 20000);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -54,7 +135,7 @@ function sendJSON(res, statusCode, data) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-user-role, x-user-id, *'
   });
   res.end(JSON.stringify(data));
 }
@@ -85,7 +166,7 @@ export const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-user-role, x-user-id, *'
     });
     return res.end();
   }
@@ -107,14 +188,42 @@ export const server = http.createServer(async (req, res) => {
       });
     }
 
+    // Información de red local (IP para acceso desde otros equipos en la misma Wi-Fi/LAN)
+    if (pathname === '/api/network/info' && req.method === 'GET') {
+      const localIP = getLocalNetworkIP();
+      return sendJSON(res, 200, {
+        port: PORT,
+        localIP,
+        lanUrl: `http://${localIP}:${PORT}`,
+        localUrl: `http://localhost:${PORT}`
+      });
+    }
+
+    // Endpoint Server-Sent Events (SSE) para sincronización automática en tiempo real con equipos de estudiantes
+    if (pathname === '/api/events' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'Access-Control-Allow-Origin': '*'
+      });
+      res.write(': keepalive\n\n');
+      sseClients.add(res);
+
+      req.on('close', () => {
+        sseClients.delete(res);
+      });
+      return;
+    }
+
     // Rúbrica Oficial
     if (pathname === '/api/rubrica' && req.method === 'GET') {
       return sendJSON(res, 200, { rubrica: OFFICIAL_RUBRIC });
     }
 
-    // Datos del Docente pre-definido (raunogroch)
+    // Datos del Docente titular (Raul Noguera - raul.noguera.rocha)
     if (pathname === '/api/docente/info' && req.method === 'GET') {
-      const docente = await findUserByUsernameOrEmail('raunogroch');
+      const docente = await findUserByUsernameOrEmail('raul.noguera.rocha') || await findUserByUsernameOrEmail('raunogroch');
       if (!docente) {
         return sendJSON(res, 404, { error: 'Docente no encontrado.' });
       }
@@ -129,6 +238,17 @@ export const server = http.createServer(async (req, res) => {
           avatar: docente.avatar
         }
       });
+    }
+
+    // Endpoint administrativo para limpiar base de datos (Exclusivo para reset solicitado)
+    if (pathname === '/api/admin/reset-database' && req.method === 'POST') {
+      try {
+        const result = await resetAndCleanDatabase();
+        broadcastEvent('DATABASE_RESET', {});
+        return sendJSON(res, 200, result);
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
     }
 
     // Autenticación: Login por Username o Email
@@ -171,6 +291,20 @@ export const server = http.createServer(async (req, res) => {
 
       try {
         const student = await registerStudent({ username, nombre, email, password, codigo, grupo });
+
+        // Notificar en tiempo real vía WebSockets y SSE para actualizar inmediatamente la lista del docente y de compañeros
+        broadcastEvent('STUDENT_REGISTERED', {
+          student: {
+            id: student.id,
+            username: student.username,
+            nombre: student.nombre,
+            email: student.email,
+            codigo: student.codigo,
+            grupo: student.grupo,
+            avatar: student.avatar
+          }
+        });
+
         return sendJSON(res, 201, {
           success: true,
           message: 'Estudiante registrado correctamente en PostgreSQL.',
@@ -280,54 +414,92 @@ export const server = http.createServer(async (req, res) => {
         });
       }
 
-      const { seccion, filename, base64Data, titulo } = body;
+      const { seccion } = body;
 
       if (!seccion || !['desktop', 'tablet', 'movil'].includes(seccion)) {
         return sendJSON(res, 400, { error: "La sección debe ser 'desktop', 'tablet' o 'movil'." });
       }
 
-      if (!base64Data) {
-        return sendJSON(res, 400, { error: 'No se envió la información de la imagen (base64Data requerido).' });
+      // Soporte tanto para subida individual como para lote (drag & drop o múltiple selección)
+      const items = Array.isArray(body.imagenes) && body.imagenes.length > 0
+        ? body.imagenes
+        : (body.base64Data ? [{ filename: body.filename, base64Data: body.base64Data, titulo: body.titulo }] : []);
+
+      if (items.length === 0) {
+        return sendJSON(res, 400, { error: 'No se envió la información de la imagen (base64Data o arreglo imagenes requerido).' });
       }
 
       // Asegurar que existan la carpeta del estudiante y sus subcarpetas (desktop, tablet, movil)
       const dirs = ensureStudentDirectories(studentId);
       const targetDir = dirs[seccion];
 
-      const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-      let mimeType = 'image/png';
-      let rawBase64 = base64Data;
+      const savedRecords = [];
 
-      if (matches && matches.length === 3) {
-        mimeType = matches[1];
-        rawBase64 = matches[2];
+      for (const item of items) {
+        const { filename, base64Data, titulo } = item;
+        if (!base64Data) continue;
+
+        const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+        let mimeType = 'image/png';
+        let rawBase64 = base64Data;
+
+        if (matches && matches.length === 3) {
+          mimeType = matches[1];
+          rawBase64 = matches[2];
+        }
+
+        const buffer = Buffer.from(rawBase64, 'base64');
+        const ext = mimeType.includes('jpeg') ? '.jpg' : mimeType.includes('webp') ? '.webp' : mimeType.includes('svg') ? '.svg' : '.png';
+        const cleanOriginal = filename ? path.basename(filename, path.extname(filename)).replace(/[^a-zA-Z0-9_-]/g, '_') : 'maqueta';
+        const uniqueName = `${cleanOriginal}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}${ext}`;
+        const filePath = path.join(targetDir, uniqueName);
+
+        fs.writeFileSync(filePath, buffer);
+
+        // Optimización de imagen en el servidor
+        optimizeImageFile(filePath);
+        const actualBytes = fs.statSync(filePath).size;
+
+        const relPath = `uploads/estudiantes/${studentId}/${seccion}/${uniqueName}`;
+
+        const record = await addStudentImage({
+          estudianteId: studentId,
+          seccion,
+          nombreArchivo: filename || uniqueName,
+          rutaArchivo: relPath,
+          mimeType,
+          tamanoBytes: actualBytes,
+          titulo: titulo || `${seccion.toUpperCase()} - ${student.nombre}`
+        });
+
+        savedRecords.push(record);
       }
 
-      const buffer = Buffer.from(rawBase64, 'base64');
-      const ext = mimeType.includes('jpeg') ? '.jpg' : mimeType.includes('webp') ? '.webp' : mimeType.includes('svg') ? '.svg' : '.png';
-      const cleanOriginal = filename ? path.basename(filename, path.extname(filename)).replace(/[^a-zA-Z0-9_-]/g, '_') : 'maqueta';
-      const uniqueName = `${cleanOriginal}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}${ext}`;
-      const filePath = path.join(targetDir, uniqueName);
+      if (savedRecords.length === 0) {
+        return sendJSON(res, 400, { error: 'No se procesó ninguna imagen válida.' });
+      }
 
-      fs.writeFileSync(filePath, buffer);
-
-      const relPath = `uploads/estudiantes/${studentId}/${seccion}/${uniqueName}`;
-
-      const record = await addStudentImage({
-        estudianteId: studentId,
+      // Notificar automáticamente en tiempo real a los equipos de los estudiantes
+      broadcastEvent('IMAGES_UPDATED', {
+        studentId,
         seccion,
-        nombreArchivo: filename || uniqueName,
-        rutaArchivo: relPath,
-        mimeType,
-        tamanoBytes: buffer.length,
-        titulo: titulo || `${seccion.toUpperCase()} - ${student.nombre}`
+        total: savedRecords.length
       });
+
+      if (savedRecords.length === 1 && !Array.isArray(body.imagenes)) {
+        return sendJSON(res, 201, {
+          success: true,
+          message: `Imagen para la sección ${seccion} guardada en su subcarpeta y registrada en PostgreSQL.`,
+          imagen: savedRecords[0],
+          ubicacionDisco: savedRecords[0].ruta_archivo
+        });
+      }
 
       return sendJSON(res, 201, {
         success: true,
-        message: `Imagen para la sección ${seccion} guardada en su subcarpeta y registrada en PostgreSQL.`,
-        imagen: record,
-        ubicacionDisco: relPath
+        message: `${savedRecords.length} imagen${savedRecords.length > 1 ? 'es' : ''} para la sección ${seccion} guardada${savedRecords.length > 1 ? 's' : ''} en su subcarpeta y registrada${savedRecords.length > 1 ? 's' : ''} en PostgreSQL.`,
+        imagenes: savedRecords,
+        total: savedRecords.length
       });
     }
 
@@ -347,6 +519,7 @@ export const server = http.createServer(async (req, res) => {
 
       try {
         const result = await syncAndRegisterStudentImages(studentId);
+        broadcastEvent('IMAGES_UPDATED', { studentId, total: result.totalImagenes });
         return sendJSON(res, 200, {
           success: true,
           message: `Sincronización completada. Se registraron ${result.nuevasRegistradas} nuevas imágenes en PostgreSQL para la evaluación de los estudiantes. Total disponible: ${result.totalImagenes}.`,
@@ -374,9 +547,46 @@ export const server = http.createServer(async (req, res) => {
 
       try {
         const result = await confirmStudentGrade(studentId);
+        broadcastEvent('GRADE_CONFIRMED', { studentId });
         return sendJSON(res, 200, {
           success: true,
           message: `Calificación confirmada exitosamente para ${result.studentName}. Las notas han sido cerradas y ya no podrán ser modificadas.`,
+          ...result
+        });
+      } catch (err) {
+        return sendJSON(res, 400, { error: err.message });
+      }
+    }
+
+    // Cambiar estado de evaluación de un estudiante: 'pendiente', 'evaluando', 'finalizado' (Exclusivo Docente)
+    // REGLA: Cuando pase a finalizado no permite modificar nada que los estudiantes puedan ver
+    const estadoMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/estado-evaluacion$/);
+    if (estadoMatch && req.method === 'POST') {
+      const studentId = Number(estadoMatch[1]);
+      const userRoleHeader = req.headers['x-user-role'];
+      const body = await parseJSONBody(req).catch(() => ({}));
+      const requesterRole = userRoleHeader || body.solicitanteRol || body.userRole;
+
+      if (requesterRole && requesterRole !== 'docente') {
+        return sendJSON(res, 403, {
+          error: 'Acceso denegado: Únicamente el docente titular tiene autorización para cambiar los estados de evaluación.'
+        });
+      }
+
+      const { estado } = body;
+      if (!estado || !['pendiente', 'evaluando', 'finalizado'].includes(estado)) {
+        return sendJSON(res, 400, { error: "El estado de evaluación debe ser 'pendiente', 'evaluando' o 'finalizado'." });
+      }
+
+      try {
+        const result = await updateEvaluationState(studentId, estado);
+        broadcastEvent('STUDENT_STATE_UPDATED', { studentId, estado });
+        if (estado === 'finalizado') {
+          broadcastEvent('GRADE_CONFIRMED', { studentId });
+        }
+        return sendJSON(res, 200, {
+          success: true,
+          message: `Estado de evaluación actualizado a '${estado}' correctamente.`,
           ...result
         });
       } catch (err) {
@@ -394,15 +604,17 @@ export const server = http.createServer(async (req, res) => {
         return sendJSON(res, 404, { error: 'Imagen no encontrada.' });
       }
 
+      broadcastEvent('IMAGES_DELETED', { imageId });
       return sendJSON(res, 200, { success: true, message: 'Imagen eliminada correctamente.' });
     }
 
     // Registrar o actualizar Evaluación por Pares
+    // REGLA: La retroalimentación / comentario formativo NO es obligatorio
     if (pathname === '/api/evaluaciones' && req.method === 'POST') {
       const { evaluadorId, evaluadoId, calificaciones, comentario } = await parseJSONBody(req);
 
-      if (!evaluadorId || !evaluadoId || !calificaciones || !comentario) {
-        return sendJSON(res, 400, { error: 'Datos de evaluación incompletos.' });
+      if (!evaluadorId || !evaluadoId || !calificaciones) {
+        return sendJSON(res, 400, { error: 'Datos de evaluación incompletos (evaluadorId, evaluadoId y calificaciones requeridos).' });
       }
 
       try {
@@ -410,8 +622,10 @@ export const server = http.createServer(async (req, res) => {
           evaluadorId: Number(evaluadorId),
           evaluadoId: Number(evaluadoId),
           calificaciones,
-          comentario
+          comentario: (comentario && typeof comentario === 'string') ? comentario.trim() : ''
         });
+
+        broadcastEvent('EVALUATION_SUBMITTED', { evaluadorId: Number(evaluadorId), evaluadoId: Number(evaluadoId) });
 
         return sendJSON(res, 200, {
           success: true,
@@ -482,14 +696,58 @@ export const server = http.createServer(async (req, res) => {
   }
 });
 
+// -------------------------------------------------------------
+// SERVIDOR WEBSOCKETS (ws) PARA CALIFICACIONES EN TIEMPO REAL
+// -------------------------------------------------------------
+wss = new WebSocketServer({ server });
+
+wss.on('connection', (ws, req) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
+  // Notificar confirmación de conexión WebSocket
+  ws.send(JSON.stringify({
+    type: 'WS_CONNECTED',
+    message: 'Conexión WebSocket activa para sincronización de calificaciones en tiempo real.',
+    timestamp: Date.now()
+  }));
+
+  ws.on('message', (data) => {
+    try {
+      const msg = JSON.parse(data.toString());
+      if (msg.type === 'PING') {
+        ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
+      }
+    } catch (e) {}
+  });
+
+  ws.on('error', () => {});
+});
+
+// Heartbeat para mantener vivos los WebSockets y limpiar conexiones muertas
+setInterval(() => {
+  if (!wss || !wss.clients) return;
+  for (const client of wss.clients) {
+    if (client.isAlive === false) {
+      client.terminate();
+      continue;
+    }
+    client.isAlive = false;
+    client.ping();
+  }
+}, 25000);
+
 // Inicializar la base de datos PostgreSQL y luego levantar el servidor
 initDatabase()
   .then(() => {
-    server.listen(PORT, () => {
+    server.listen(PORT, HOST, () => {
+      const localIP = getLocalNetworkIP();
       console.log(`\n======================================================`);
-      console.log(`🚀 Servidor Web Full-Stack iniciado en http://localhost:${PORT}`);
+      console.log(`🚀 Servidor Web Full-Stack iniciado exitosamente`);
+      console.log(`🌐 Acceso Local: http://localhost:${PORT}`);
+      console.log(`📡 Acceso en Red Local (LAN): http://${localIP}:${PORT}`);
       console.log(`🐘 Base de Datos: PostgreSQL 16 en Docker (Puerto 5433)`);
-      console.log(`👑 Primer Usuario (Docente): raunogroch / admin123`);
+      console.log(`👑 Primer Usuario (Docente): Raul Noguera (raul.noguera.rocha / admin.123)`);
       console.log(`📁 Directorio de Subidas: backend/uploads/`);
       console.log(`⚛️ Frontend: React 18 SPA con Rúbrica y 3 Secciones de Diseño`);
       console.log(`======================================================\n`);

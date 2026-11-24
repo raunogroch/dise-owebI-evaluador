@@ -2,7 +2,19 @@
  * Cliente API REST para comunicación con el Backend Node.js
  */
 
-const API_BASE = '';
+function getApiBase() {
+  if (typeof window !== 'undefined' && window.location) {
+    const origin = window.location.origin;
+    if (origin && origin !== 'null' && !origin.startsWith('file:') && !origin.startsWith('about:')) {
+      return '';
+    }
+    const hostname = window.location.hostname || '127.0.0.1';
+    return `http://${hostname}:3000`;
+  }
+  return '';
+}
+
+const API_BASE = getApiBase();
 
 function getSessionHeaders() {
   const headers = { 'Content-Type': 'application/json' };
@@ -20,6 +32,8 @@ function getSessionHeaders() {
 }
 
 export const api = {
+  API_BASE,
+
   // Autenticación
   async login(usernameOrEmail, password) {
     const res = await fetch(`${API_BASE}/api/auth/login`, {
@@ -72,6 +86,18 @@ export const api = {
     return res.json();
   },
 
+  async uploadImages(studentId, { seccion, imagenes }) {
+    const res = await fetch(`${API_BASE}/api/estudiantes/${studentId}/imagenes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-role': 'docente'
+      },
+      body: JSON.stringify({ seccion, imagenes, solicitanteRol: 'docente' })
+    });
+    return res.json();
+  },
+
   async deleteImage(imageId) {
     const res = await fetch(`${API_BASE}/api/imagenes/${imageId}`, {
       method: 'DELETE',
@@ -106,6 +132,19 @@ export const api = {
     return res.json();
   },
 
+  // Modificar estado de evaluación (pendiente, evaluando, finalizado)
+  async updateEvaluationState(studentId, estado) {
+    const res = await fetch(`${API_BASE}/api/estudiantes/${studentId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-role': 'docente'
+      },
+      body: JSON.stringify({ estado, solicitanteRol: 'docente' })
+    });
+    return res.json();
+  },
+
   // Rúbrica y Evaluaciones
   async getRubric() {
     const res = await fetch(`${API_BASE}/api/rubrica`);
@@ -129,6 +168,72 @@ export const api = {
   async getAuditoria() {
     const res = await fetch(`${API_BASE}/api/evaluaciones/auditoria`);
     return res.json();
+  },
+
+  // Sockets en tiempo real: sincronización instantánea de calificaciones y estados
+  createRealtimeSocket(onEvent, onStatus) {
+    if (typeof window === 'undefined' || typeof window.WebSocket === 'undefined') {
+      return null;
+    }
+
+    let ws = null;
+    let reconnectTimeout = null;
+    let destroyed = false;
+
+    function getWsUrl() {
+      const isHttps = window.location.protocol === 'https:';
+      const host = window.location.host || 'localhost:3000';
+      return `${isHttps ? 'wss:' : 'ws:'}//${host}/ws`;
+    }
+
+    function connect() {
+      if (destroyed) return;
+      try {
+        ws = new WebSocket(getWsUrl());
+
+        ws.onopen = () => {
+          if (onStatus) onStatus('connected');
+          ws.send(JSON.stringify({ type: 'HANDSHAKE', client: 'upds-frontend' }));
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (onEvent) onEvent(data);
+          } catch (e) {}
+        };
+
+        ws.onerror = () => {
+          if (onStatus) onStatus('error');
+        };
+
+        ws.onclose = () => {
+          if (onStatus) onStatus('disconnected');
+          if (!destroyed) {
+            reconnectTimeout = setTimeout(connect, 3000);
+          }
+        };
+      } catch (err) {
+        if (!destroyed) {
+          reconnectTimeout = setTimeout(connect, 3000);
+        }
+      }
+    }
+
+    connect();
+
+    return {
+      send(msg) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg));
+        }
+      },
+      close() {
+        destroyed = true;
+        if (reconnectTimeout) clearTimeout(reconnectTimeout);
+        if (ws) ws.close();
+      }
+    };
   }
 };
 

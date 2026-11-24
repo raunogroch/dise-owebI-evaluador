@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { WebSocket } from 'ws';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,7 +54,7 @@ describe('🎯 SUITE 1: Verificación de Estructura HTML y Recursos del Frontend
   it('1.4 El bundle generado debe contener React y ReactDOM empaquetados', () => {
     const bundleContent = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'bundle.js'), 'utf-8');
     assert.ok(bundleContent.length > 50000, 'El bundle debe tener un tamaño sustancial');
-    assert.ok(bundleContent.includes('raunogroch'), 'El bundle debe contener las vistas con el docente raunogroch');
+    assert.ok(bundleContent.includes('raul.noguera.rocha'), 'El bundle debe contener las vistas con el docente raul.noguera.rocha');
   });
 
   it('1.5 Debe incluir un mensaje o loader inicial de reserva en #root para evitar pantallas en blanco', () => {
@@ -98,38 +99,38 @@ describe('🖥️ SUITE 2: Pruebas de Vistas e Interfaz DOM con JSDOM', () => {
     assert.ok(appCode.includes('3. Móvil (Smartphones)'), 'Debe incluir la sección 3. Móvil');
   });
 
-  it('2.4 Debe contar con el botón de acceso rápido para el docente raunogroch / admin123', () => {
+  it('2.4 Debe contar con el botón de acceso rápido para el docente raul.noguera.rocha / admin.123', () => {
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
-    assert.ok(appCode.includes('raunogroch'), 'Debe referenciar el username del docente raunogroch');
-    assert.ok(appCode.includes('admin123'), 'Debe referenciar la contraseña admin123');
+    assert.ok(appCode.includes('raul.noguera.rocha'), 'Debe referenciar el username del docente raul.noguera.rocha');
+    assert.ok(appCode.includes('admin.123'), 'Debe referenciar la contraseña admin.123');
   });
 });
 
 describe('🔐 SUITE 3: Pruebas de Autenticación y Login (Docente y Estudiante)', () => {
-  it('3.1 Login exitoso del Docente con username raunogroch y contraseña admin123', async () => {
+  it('3.1 Login exitoso del Docente con username raul.noguera.rocha y contraseña admin.123', async () => {
     const { status, ok, data } = await fetchAPI('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ usernameOrEmail: 'raunogroch', password: 'admin123' })
+      body: JSON.stringify({ usernameOrEmail: 'raul.noguera.rocha', password: 'admin.123' })
     });
 
     assert.strictEqual(status, 200, 'El status debe ser 200');
     assert.strictEqual(ok, true, 'La respuesta debe ser exitosa');
     assert.strictEqual(data.success, true, 'data.success debe ser true');
-    assert.strictEqual(data.user.username, 'raunogroch', 'El username debe ser raunogroch');
-    assert.strictEqual(data.user.rol, 'docente', 'El rol debe ser docente');
+    assert.strictEqual(data.user.username, 'raul.noguera.rocha', 'El username debe ser raul.noguera.rocha');
+    assert.strictEqual(data.user.rol, 'docente');
   });
 
   it('3.2 Login también debe funcionar pasando el correo institucional del docente', async () => {
     const { status, ok, data } = await fetchAPI('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ usernameOrEmail: 'raunogroch@upds.edu.bo', password: 'admin123' })
+      body: JSON.stringify({ usernameOrEmail: 'raul.noguera.rocha@upds.edu.bo', password: 'admin.123' })
     });
 
     assert.strictEqual(status, 200);
     assert.strictEqual(ok, true);
-    assert.strictEqual(data.user.username, 'raunogroch');
+    assert.strictEqual(data.user.username, 'raul.noguera.rocha');
     assert.strictEqual(data.user.rol, 'docente');
   });
 
@@ -137,7 +138,7 @@ describe('🔐 SUITE 3: Pruebas de Autenticación y Login (Docente y Estudiante)
     const { status, ok, data } = await fetchAPI('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ usernameOrEmail: 'raunogroch', password: 'password_invalida_999' })
+      body: JSON.stringify({ usernameOrEmail: 'raul.noguera.rocha', password: 'password_invalida_999' })
     });
 
     assert.strictEqual(status, 401, 'Debe responder con código 401 No Autorizado');
@@ -145,12 +146,12 @@ describe('🔐 SUITE 3: Pruebas de Autenticación y Login (Docente y Estudiante)
     assert.ok(data.error, 'Debe devolver un mensaje de error descriptivo');
   });
 
-  it('3.4 Endpoint /api/docente/info debe retornar la ficha pública del docente raunogroch', async () => {
+  it('3.4 Endpoint /api/docente/info debe retornar la ficha pública del docente raul.noguera.rocha', async () => {
     const { status, ok, data } = await fetchAPI('/api/docente/info');
 
     assert.strictEqual(status, 200);
     assert.strictEqual(ok, true);
-    assert.strictEqual(data.docente.username, 'raunogroch');
+    assert.strictEqual(data.docente.username, 'raul.noguera.rocha');
     assert.strictEqual(data.docente.rol, 'docente');
   });
 });
@@ -215,6 +216,24 @@ describe('🎓 SUITE 4: Pruebas del Registro de Estudiantes y Creación de Carpe
     assert.strictEqual(status, 400, 'Debe rechazar con código 400');
     assert.strictEqual(ok, false);
     assert.ok(data.error.includes('registrado'));
+  });
+
+  it('4.5 Registro de un segundo estudiante en el mismo equipo para habilitar coevaluación', async () => {
+    const testStudent2 = {
+      username: `test_peer_${uniqueSuffix}`,
+      nombre: `Compañero Prueba ${uniqueSuffix}`,
+      email: `peer_${uniqueSuffix}@estudiantes.upds.edu.bo`,
+      password: 'securePassword123',
+      codigo: `UPDS-${Math.floor(10000 + Math.random() * 90000)}`,
+      grupo: 'Equipo Alpha - E-Commerce'
+    };
+    const { status, ok } = await fetchAPI('/api/auth/register-estudiante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(testStudent2)
+    });
+    assert.strictEqual(status, 201);
+    assert.strictEqual(ok, true);
   });
 });
 
@@ -389,6 +408,64 @@ describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tabl
     assert.strictEqual(ok, true);
     assert.strictEqual(data.success, true);
   });
+
+  it('6.8 Carga múltiple de imágenes (Batch Upload) para la subcarpeta con un único envío', async () => {
+    const { status, ok, data } = await fetchAPI(`/api/estudiantes/${targetStudentId}/imagenes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({
+        seccion: 'desktop',
+        imagenes: [
+          { filename: 'batch_test_1.svg', base64Data: sampleBase64, titulo: 'Lote 1' },
+          { filename: 'batch_test_2.svg', base64Data: sampleBase64, titulo: 'Lote 2' }
+        ]
+      })
+    });
+
+    assert.strictEqual(status, 201);
+    assert.strictEqual(ok, true);
+    assert.strictEqual(data.total, 2);
+    assert.strictEqual(data.imagenes.length, 2);
+    assert.ok(data.imagenes[0].ruta_archivo.includes('/desktop/'));
+    assert.ok(data.imagenes[1].ruta_archivo.includes('/desktop/'));
+  });
+
+  it('6.9 Soporte de Drag & Drop y selección múltiple en la zona de subida de imágenes (Frontend)', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('onDrop'), 'ImageSection debe implementar evento onDrop');
+    assert.ok(appCode.includes('onDragOver'), 'ImageSection debe implementar evento onDragOver');
+    assert.ok(appCode.includes('onDragEnter'), 'ImageSection debe implementar evento onDragEnter');
+    assert.ok(appCode.includes('onDragLeave'), 'ImageSection debe implementar evento onDragLeave');
+    assert.ok(appCode.includes('multiple'), 'El input de archivo debe incluir el atributo multiple');
+    assert.ok(appCode.includes('isDragging'), 'Debe contar con estado isDragging para feedback visual');
+  });
+
+  it('6.10 Optimización automática de imágenes en el cliente y servidor', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    const serverCode = fs.readFileSync(path.join(ROOT_DIR, 'backend', 'server.js'), 'utf-8');
+    assert.ok(appCode.includes('function optimizeImageFile'), 'App.jsx debe incluir función de optimización de imágenes');
+    assert.ok(appCode.includes('maxDimension'), 'Debe contar con límite de dimensión máxima para optimizar');
+    assert.ok(serverCode.includes('function optimizeImageFile'), 'server.js debe contar con función de optimización de imágenes');
+  });
+
+  it('6.11 Endpoint /api/events para sincronización en tiempo real vía Server-Sent Events (SSE)', async () => {
+    const controller = new AbortController();
+    try {
+      const res = await fetch(`${API_BASE}/api/events`, { signal: controller.signal });
+      assert.strictEqual(res.status, 200, 'Endpoint SSE debe responder con 200 OK');
+      const contentType = res.headers.get('content-type') || '';
+      assert.ok(contentType.includes('text/event-stream'), 'Content-Type debe ser text/event-stream');
+    } finally {
+      controller.abort();
+    }
+  });
+
+  it('6.12 Sincronización automática de maquetas en los equipos de los demás estudiantes', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('/api/events'), 'Debe conectarse al endpoint SSE /api/events');
+    assert.ok(appCode.includes('EventSource'), 'Debe utilizar EventSource para escuchar eventos en vivo');
+    assert.ok(appCode.includes('IMAGES_UPDATED'), 'Debe manejar el evento IMAGES_UPDATED para actualizar maquetas');
+  });
 });
 
 describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pares', () => {
@@ -535,6 +612,12 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
     assert.strictEqual(data.student.id, studentBId);
     assert.ok('evaluacionFinalizada' in data.student, 'Debe indicar el estado de finalización de evaluaciones');
   });
+
+  it('7.10 La interfaz de evaluación de estudiantes debe iniciar la calificación desde 0 puntos por defecto', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('return { desktop: 0, tablet: 0, movil: 0 };'), 'Las calificaciones iniciales deben comenzar en 0');
+    assert.ok(appCode.includes('calificaciones[seccion.id] ?? 0;'), 'El fallback de puntaje debe ser 0 y no 85');
+  });
 });
 
 describe('📊 SUITE 8: Formato Tabla y Bloqueo de Calificaciones Confirmadas por el Docente', () => {
@@ -652,11 +735,11 @@ describe('📊 SUITE 8: Formato Tabla y Bloqueo de Calificaciones Confirmadas po
     }
   });
 
-  it('8.8 El frontend contiene los controles de bloqueo cuando la calificación está confirmada', () => {
+  it('8.8 El frontend contiene los controles de bloqueo cuando la calificación está confirmada o finalizada', () => {
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
-    assert.ok(appCode.includes('🔒 Calificación Confirmada'), 'Debe renderizar etiqueta de confirmada');
-    assert.ok(appCode.includes('🔒 Cerrada'), 'Debe mostrar badge de cerrada');
-    assert.ok(appCode.includes('No se permiten más modificaciones'), 'Debe mostrar mensaje de bloqueo');
+    assert.ok(appCode.includes('✓ Finalizado') || appCode.includes('Finalizado'), 'Debe renderizar etiqueta de finalizado');
+    assert.ok(appCode.includes('🔒 Cerrada') || appCode.includes('🔒 Finalizado'), 'Debe mostrar badge de cerrada o finalizado');
+    assert.ok(appCode.includes('No se permiten modificaciones'), 'Debe mostrar mensaje de bloqueo');
   });
 
   it('8.9 En la sesión del estudiante, sus compañeros de equipo deben mostrarse en formato tabla (data-testid="tabla-companeros")', () => {
@@ -670,6 +753,265 @@ describe('📊 SUITE 8: Formato Tabla y Bloqueo de Calificaciones Confirmadas po
     assert.ok(appCode.includes('Estado Tu Evaluación'), 'Debe contener columna de Estado Tu Evaluación');
     assert.ok(appCode.includes('Nota Asignada'), 'Debe contener columna de Nota Asignada');
     assert.ok(appCode.includes('Estado Docente'), 'Debe contener columna de Estado Docente');
+  });
+});
+
+describe('🎓 SUITE 9: 3 Estados de Evaluación Docente, Bloqueo de Finalizado y Retroalimentación Opcional', () => {
+  let testStudentId;
+  let evaluatorStudentId;
+
+  before(async () => {
+    const { data } = await fetchAPI('/api/estudiantes', { headers: { 'x-user-role': 'docente' } });
+    if (data.students && data.students.length >= 2) {
+      testStudentId = data.students[0].id;
+      evaluatorStudentId = data.students[1].id;
+    }
+  });
+
+  it('9.1 El docente puede cambiar el estado de evaluación a "evaluando" y luego a "finalizado"', async () => {
+    if (!testStudentId) return;
+
+    // Cambiar a evaluando
+    const res1 = await fetchAPI(`/api/estudiantes/${testStudentId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ estado: 'evaluando' })
+    });
+    assert.strictEqual(res1.status, 200);
+    assert.strictEqual(res1.data.estado_evaluacion, 'evaluando');
+
+    // Cambiar a finalizado
+    const res2 = await fetchAPI(`/api/estudiantes/${testStudentId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ estado: 'finalizado' })
+    });
+    assert.strictEqual(res2.status, 200);
+    assert.strictEqual(res2.data.estado_evaluacion, 'finalizado');
+    assert.strictEqual(res2.data.calificacion_confirmada, true);
+  });
+
+  it('9.2 Un usuario no docente no puede cambiar el estado de evaluación (rechaza con 403)', async () => {
+    if (!testStudentId) return;
+    const res = await fetchAPI(`/api/estudiantes/${testStudentId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'estudiante' },
+      body: JSON.stringify({ estado: 'pendiente' })
+    });
+    assert.strictEqual(res.status, 403);
+  });
+
+  it('9.3 Una vez en estado "finalizado", no se permite enviar ni modificar evaluaciones (rechaza con 400)', async () => {
+    if (!testStudentId || !evaluatorStudentId) return;
+    const res = await fetchAPI('/api/evaluaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        evaluadorId: evaluatorStudentId,
+        evaluadoId: testStudentId,
+        calificaciones: { desktop: 90, tablet: 90, movil: 90 },
+        comentario: 'Intento de modificar cuando ya está finalizado'
+      })
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.data.error.includes('finalizada') || res.data.error.includes('confirmada'));
+  });
+
+  it('9.4 El estudiante finalizado puede consultar su calificación oficial y detalle en /api/estudiantes/:id', async () => {
+    if (!testStudentId) return;
+    const res = await fetchAPI(`/api/estudiantes/${testStudentId}`);
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.student.estado_evaluacion, 'finalizado');
+    assert.strictEqual(res.data.student.calificacion_confirmada, true);
+  });
+
+  it('9.5 La retroalimentación cualitativa (comentario) es opcional al enviar una evaluación', async () => {
+    // Registrar un nuevo estudiante para probar envío sin comentario
+    const regRes = await fetchAPI('/api/auth/register-estudiante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre: 'Estudiante Prueba Opcional',
+        email: `prueba.opcional.${Date.now()}@upds.net`,
+        password: 'password123'
+      })
+    });
+    assert.strictEqual(regRes.status, 201);
+    const newStudentId = regRes.data.user.id;
+
+    // Evaluador envía calificación con comentario vacío
+    const evalRes = await fetchAPI('/api/evaluaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        evaluadorId: evaluatorStudentId || testStudentId,
+        evaluadoId: newStudentId,
+        calificaciones: { desktop: 80, tablet: 85, movil: 90 },
+        comentario: '' // Retroalimentación opcional vacía
+      })
+    });
+    assert.strictEqual(evalRes.status, 200);
+    assert.strictEqual(evalRes.data.success, true);
+    assert.strictEqual(evalRes.data.evaluacion.comentario, '');
+  });
+
+  it('9.6 El frontend soporta los 3 estados (pendiente, evaluando, finalizado) y retroalimentación opcional', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('pendiente') && appCode.includes('evaluando') && appCode.includes('finalizado'), 'Debe incluir los 3 estados');
+    assert.ok(appCode.includes('Retroalimentación Formativa (Opcional)'), 'Debe indicar que la retroalimentación es opcional');
+  });
+});
+
+describe('⚡ SUITE 10: Sockets en Tiempo Real (WebSockets ws) para Calificaciones en Vivo', () => {
+  let wsClient;
+  const receivedMessages = [];
+
+  after(() => {
+    if (wsClient && wsClient.readyState === WebSocket.OPEN) {
+      wsClient.close();
+    }
+  });
+
+  it('10.1 Debe poder establecer conexión WebSocket con el servidor ws://127.0.0.1:3000', async () => {
+    await new Promise((resolve, reject) => {
+      wsClient = new WebSocket('ws://127.0.0.1:3000');
+      wsClient.on('open', () => resolve());
+      wsClient.on('error', (err) => reject(err));
+      wsClient.on('message', (data) => {
+        try {
+          receivedMessages.push(JSON.parse(data.toString()));
+        } catch (e) {}
+      });
+      setTimeout(() => reject(new Error('Timeout conectando a WebSocket')), 3000);
+    });
+
+    assert.strictEqual(wsClient.readyState, WebSocket.OPEN, 'El WebSocket debe estar en estado OPEN');
+  });
+
+  it('10.2 Debe recibir mensaje inicial WS_CONNECTED tras conectarse al socket', async () => {
+    // Esperar hasta que se reciba WS_CONNECTED
+    let found = receivedMessages.some(m => m.type === 'WS_CONNECTED');
+    if (!found) {
+      await new Promise(r => setTimeout(r, 200));
+      found = receivedMessages.some(m => m.type === 'WS_CONNECTED');
+    }
+    assert.ok(found, 'Debe recibir mensaje con type WS_CONNECTED');
+  });
+
+  it('10.3 Soporte bidireccional: Enviar PING y recibir respuesta PONG en tiempo real', async () => {
+    const pongPromise = new Promise((resolve, reject) => {
+      const handler = (data) => {
+        try {
+          const msg = JSON.parse(data.toString());
+          if (msg.type === 'PONG') {
+            wsClient.off('message', handler);
+            resolve(msg);
+          }
+        } catch (e) {}
+      };
+      wsClient.on('message', handler);
+      wsClient.send(JSON.stringify({ type: 'PING' }));
+      setTimeout(() => reject(new Error('Timeout esperando PONG')), 3000);
+    });
+
+    const pong = await pongPromise;
+    assert.strictEqual(pong.type, 'PONG');
+    assert.ok(pong.timestamp);
+  });
+
+  it('10.4 Difusión instantánea vía WebSockets al guardar una calificación (EVALUATION_SUBMITTED)', async () => {
+    // Registrar dos estudiantes para coevaluación
+    const s1 = await fetchAPI('/api/auth/register-estudiante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre: 'Estudiante WS Evaluador',
+        email: `ws.evaluador.${Date.now()}@upds.net`,
+        password: 'password123'
+      })
+    });
+    const s2 = await fetchAPI('/api/auth/register-estudiante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre: 'Estudiante WS Evaluado',
+        email: `ws.evaluado.${Date.now()}@upds.net`,
+        password: 'password123'
+      })
+    });
+
+    const evalPromise = new Promise((resolve, reject) => {
+      const handler = (data) => {
+        try {
+          const msg = JSON.parse(data.toString());
+          if (msg.type === 'EVALUATION_SUBMITTED' && msg.payload?.evaluadoId === s2.data.user.id) {
+            wsClient.off('message', handler);
+            resolve(msg);
+          }
+        } catch (e) {}
+      };
+      wsClient.on('message', handler);
+      setTimeout(() => reject(new Error('Timeout esperando evento EVALUATION_SUBMITTED por WebSocket')), 4000);
+    });
+
+    // Enviar evaluación vía API
+    await fetchAPI('/api/evaluaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        evaluadorId: s1.data.user.id,
+        evaluadoId: s2.data.user.id,
+        calificaciones: { desktop: 95, tablet: 92, movil: 98 },
+        comentario: 'Evaluado en tiempo real vía socket'
+      })
+    });
+
+    const evt = await evalPromise;
+    assert.strictEqual(evt.type, 'EVALUATION_SUBMITTED');
+    assert.strictEqual(evt.payload.evaluadoId, s2.data.user.id);
+  });
+
+  it('10.5 El cliente API y frontend implementan la conexión WebSockets para calificaciones en vivo', () => {
+    const apiCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'api.js'), 'utf-8');
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(apiCode.includes('createRealtimeSocket'), 'api.js debe exportar helper createRealtimeSocket');
+    assert.ok(appCode.includes('createRealtimeSocket'), 'App.jsx debe utilizar createRealtimeSocket');
+    assert.ok(appCode.includes('WebSockets'), 'App.jsx debe indicar estado de WebSockets en la interfaz');
+  });
+
+  it('10.6 Al registrarse un nuevo estudiante, debe emitirse STUDENT_REGISTERED vía WebSocket para actualizar listas automáticamente', async () => {
+    const regPromise = new Promise((resolve, reject) => {
+      const handler = (data) => {
+        try {
+          const msg = JSON.parse(data.toString());
+          if (msg.type === 'STUDENT_REGISTERED') {
+            wsClient.off('message', handler);
+            resolve(msg);
+          }
+        } catch (e) {}
+      };
+      wsClient.on('message', handler);
+      setTimeout(() => reject(new Error('Timeout esperando evento STUDENT_REGISTERED por WebSocket')), 4000);
+    });
+
+    const reg = await fetchAPI('/api/auth/register-estudiante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre: 'Estudiante En Vivo Auto',
+        email: `envivo.${Date.now()}@upds.net`,
+        password: 'password123'
+      })
+    });
+    assert.strictEqual(reg.status, 201);
+
+    const wsEvt = await regPromise;
+    assert.strictEqual(wsEvt.type, 'STUDENT_REGISTERED');
+    assert.strictEqual(wsEvt.payload.student.id, reg.data.user.id);
+
+    // Verificar que el frontend escucha STUDENT_REGISTERED en el código
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('STUDENT_REGISTERED'), 'App.jsx debe escuchar STUDENT_REGISTERED para actualizar las listas');
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * Capa de Persistencia con PostgreSQL en Docker (pg pool)
  * Asignatura: Diseño Web I - UPDS
- * Primer usuario pre-registrado: Docente con username 'raunogroch' y password 'admin123'.
+ * Primer usuario pre-registrado: Docente Raul Noguera con username 'raul.noguera.rocha' y password 'admin.123'.
  */
 
 import pg from 'pg';
@@ -197,10 +197,11 @@ export async function initDatabase() {
       ALTER TABLE evaluaciones ALTER COLUMN nota_final TYPE NUMERIC(5, 2);
     `).catch(() => {});
 
-    // Migración / columnas para confirmación docente y bloqueo de calificaciones
+    // Migración / columnas para confirmación docente, bloqueo y los 3 estados de evaluación (pendiente, evaluando, finalizado)
     await client.query(`
       ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS calificacion_confirmada BOOLEAN DEFAULT FALSE;
       ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS fecha_confirmacion TIMESTAMP WITH TIME ZONE;
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS estado_evaluacion VARCHAR(50) DEFAULT 'pendiente';
       ALTER TABLE evaluaciones ADD COLUMN IF NOT EXISTS confirmada BOOLEAN DEFAULT FALSE;
     `).catch(() => {});
 
@@ -220,74 +221,79 @@ export async function initDatabase() {
 }
 
 /**
- * Sembrar el Primer Usuario: Docente (raunogroch / admin123)
+ * Sembrar el Primer Usuario: Docente (Raul Noguera - raul.noguera.rocha / admin.123)
+ * REGLA: Solo se registra el docente titular. Los estudiantes se registran dinámicamente.
  */
 async function seedDocenteAndInitialData(client) {
-  // Verificar si ya existe raunogroch
+  // Verificar si ya existe raul.noguera.rocha
   const resDocente = await client.query(
-    "SELECT * FROM usuarios WHERE username = 'raunogroch' LIMIT 1"
+    "SELECT * FROM usuarios WHERE username = 'raul.noguera.rocha' LIMIT 1"
   );
 
   if (resDocente.rows.length === 0) {
+    // Limpiar usuario docente previo si existía
+    await client.query("DELETE FROM usuarios WHERE username = 'raunogroch'").catch(() => {});
+
     await client.query(`
       INSERT INTO usuarios (username, nombre, email, password, rol, codigo, grupo, avatar)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      ON CONFLICT (username) DO UPDATE
+      SET nombre = EXCLUDED.nombre, password = EXCLUDED.password, email = EXCLUDED.email
     `, [
-      'raunogroch',
-      'Ing. Rauno Groch',
-      'raunogroch@upds.edu.bo',
-      'admin123',
+      'raul.noguera.rocha',
+      'Raul Noguera',
+      'raul.noguera.rocha@upds.edu.bo',
+      'admin.123',
       'docente',
       'DOC-TITULAR-01',
       'Docencia - Diseño Web I',
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
     ]);
-    console.log('👑 PRIMER USUARIO CREADO: Docente (username: raunogroch, password: admin123)');
+    console.log('👑 PRIMER USUARIO CREADO: Docente (nombre: Raul Noguera, username: raul.noguera.rocha, password: admin.123)');
   }
+}
 
-  // Estudiantes iniciales si no hay ninguno
-  const countRes = await client.query("SELECT COUNT(*) AS total FROM usuarios WHERE rol = 'estudiante'");
-  if (parseInt(countRes.rows[0].total, 10) === 0) {
-    const s1 = await registerStudent({
-      username: 'amorales',
-      nombre: 'Alejandro Morales',
-      email: 'amorales@estudiantes.upds.edu.bo',
-      password: 'pass123',
-      codigo: 'UPDS-74921',
-      grupo: 'Equipo Alpha - E-Commerce'
-    });
+/**
+ * Limpia completamente la base de datos y deja ÚNICAMENTE registrado al docente Raul Noguera
+ */
+export async function resetAndCleanDatabase() {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('TRUNCATE TABLE evaluaciones RESTART IDENTITY CASCADE;');
+    await client.query('TRUNCATE TABLE estudiante_imagenes RESTART IDENTITY CASCADE;');
+    await client.query('TRUNCATE TABLE usuarios RESTART IDENTITY CASCADE;');
 
-    const s2 = await registerStudent({
-      username: 'brojas',
-      nombre: 'Beatriz Rojas',
-      email: 'brojas@estudiantes.upds.edu.bo',
-      password: 'pass123',
-      codigo: 'UPDS-75104',
-      grupo: 'Equipo Alpha - E-Commerce'
-    });
+    await client.query(`
+      INSERT INTO usuarios (username, nombre, email, password, rol, codigo, grupo, avatar)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `, [
+      'raul.noguera.rocha',
+      'Raul Noguera',
+      'raul.noguera.rocha@upds.edu.bo',
+      'admin.123',
+      'docente',
+      'DOC-TITULAR-01',
+      'Docencia - Diseño Web I',
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+    ]);
 
-    const s3 = await registerStudent({
-      username: 'cmendoza',
-      nombre: 'Carlos Mendoza',
-      email: 'cmendoza@estudiantes.upds.edu.bo',
-      password: 'pass123',
-      codigo: 'UPDS-73892',
-      grupo: 'Equipo Alpha - E-Commerce'
-    });
+    await client.query('COMMIT');
 
-    // Muestras de imágenes en las 3 secciones (Desktop, Tablet, Móvil)
-    await createSampleImagesForStudent(s1.id, 'Alejandro Morales');
-    await createSampleImagesForStudent(s2.id, 'Beatriz Rojas');
+    // Limpiar carpeta de uploads de estudiantes en disco
+    const estudiantesDir = path.join(UPLOADS_DIR, 'estudiantes');
+    if (fs.existsSync(estudiantesDir)) {
+      fs.rmSync(estudiantesDir, { recursive: true, force: true });
+      fs.mkdirSync(estudiantesDir, { recursive: true });
+    }
 
-    // Muestra de evaluación inicial con escala 0-100 y 3 vistas
-    await saveEvaluation({
-      evaluadorId: s2.id,
-      evaluadoId: s1.id,
-      calificaciones: { desktop: 95, tablet: 90, movil: 92 },
-      comentario: 'Excelente trabajo con la maquetación CSS Grid y la respuesta en dispositivos móviles.'
-    });
-
-    console.log('✅ Estudiantes de prueba creados en PostgreSQL.');
+    console.log('🧹 Base de datos limpiada exitosamente. Único usuario registrado: Raul Noguera (raul.noguera.rocha / admin.123).');
+    return { success: true, message: 'Base de datos limpiada correctamente.' };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
 }
 
@@ -376,8 +382,8 @@ export async function registerStudent({ username, nombre, email, password, codig
     nombre,
     email,
     password,
-    codigo || 'UPDS-EST',
-    grupo || 'Equipo Alpha - E-Commerce',
+    codigo && codigo.trim() ? codigo.trim() : `UPDS-${Math.floor(10000 + Math.random() * 90000)}`,
+    grupo && grupo.trim() ? grupo.trim() : 'Equipo Alpha - E-Commerce',
     avatar
   ]);
 
@@ -401,6 +407,7 @@ export async function getAllStudents() {
       u.created_at,
       u.calificacion_confirmada,
       u.fecha_confirmacion,
+      u.estado_evaluacion,
       COUNT(DISTINCT CASE WHEN img.seccion = 'desktop' THEN img.id END) AS count_desktop,
       COUNT(DISTINCT CASE WHEN img.seccion = 'tablet' THEN img.id END) AS count_tablet,
       COUNT(DISTINCT CASE WHEN img.seccion = 'movil' THEN img.id END) AS count_movil,
@@ -411,21 +418,32 @@ export async function getAllStudents() {
     LEFT JOIN estudiante_imagenes img ON u.id = img.estudiante_id
     LEFT JOIN evaluaciones ev ON u.id = ev.evaluado_id
     WHERE u.rol = 'estudiante'
-    GROUP BY u.id, u.calificacion_confirmada, u.fecha_confirmacion
+    GROUP BY u.id, u.calificacion_confirmada, u.fecha_confirmacion, u.estado_evaluacion
     ORDER BY u.created_at DESC
   `;
   const res = await pool.query(query);
-  return res.rows.map(r => ({
-    ...r,
-    calificacion_confirmada: !!r.calificacion_confirmada,
-    fecha_confirmacion: r.fecha_confirmacion || null,
-    count_desktop: parseInt(r.count_desktop, 10),
-    count_tablet: parseInt(r.count_tablet, 10),
-    count_movil: parseInt(r.count_movil, 10),
-    total_imagenes: parseInt(r.total_imagenes, 10),
-    promedio_recibido: r.promedio_recibido ? parseFloat(r.promedio_recibido) : null,
-    total_evaluaciones_recibidas: parseInt(r.total_evaluaciones_recibidas, 10)
-  }));
+  return res.rows.map(r => {
+    const isFinalizado = !!r.calificacion_confirmada || r.estado_evaluacion === 'finalizado';
+    let estado = r.estado_evaluacion || 'pendiente';
+    if (isFinalizado) {
+      estado = 'finalizado';
+    } else if (parseInt(r.total_evaluaciones_recibidas, 10) > 0 && estado === 'pendiente') {
+      estado = 'evaluando';
+    }
+
+    return {
+      ...r,
+      estado_evaluacion: estado,
+      calificacion_confirmada: isFinalizado,
+      fecha_confirmacion: r.fecha_confirmacion || null,
+      count_desktop: parseInt(r.count_desktop, 10),
+      count_tablet: parseInt(r.count_tablet, 10),
+      count_movil: parseInt(r.count_movil, 10),
+      total_imagenes: parseInt(r.total_imagenes, 10),
+      promedio_recibido: r.promedio_recibido ? parseFloat(r.promedio_recibido) : null,
+      total_evaluaciones_recibidas: parseInt(r.total_evaluaciones_recibidas, 10)
+    };
+  });
 }
 
 export async function getStudentWithImages(id) {
@@ -465,14 +483,24 @@ export async function getStudentWithImages(id) {
   );
   const totalCompanerosEquipo = parseInt(teamRes.rows[0].total, 10);
   const totalEvaluacionesRecibidas = evals.length;
-  // La evaluación se considera finalizada cuando todos los compañeros del equipo han enviado su calificación
-  const evaluacionFinalizada = totalCompanerosEquipo > 0 
+
+  const isFinalizado = !!student.calificacion_confirmada || student.estado_evaluacion === 'finalizado';
+  let estado = student.estado_evaluacion || 'pendiente';
+  if (isFinalizado) {
+    estado = 'finalizado';
+  } else if (totalEvaluacionesRecibidas > 0 && estado === 'pendiente') {
+    estado = 'evaluando';
+  }
+
+  // La evaluación se considera finalizada cuando el docente la cierra o cuando todos los compañeros evaluaron
+  const evaluacionFinalizada = isFinalizado || (totalCompanerosEquipo > 0 
     ? totalEvaluacionesRecibidas >= totalCompanerosEquipo 
-    : totalEvaluacionesRecibidas > 0;
+    : totalEvaluacionesRecibidas > 0);
 
   return {
     ...student,
-    calificacion_confirmada: !!student.calificacion_confirmada,
+    estado_evaluacion: estado,
+    calificacion_confirmada: isFinalizado,
     fecha_confirmacion: student.fecha_confirmacion || null,
     promedioNota: avgScore,
     evaluacionesRecibidas: evals,
@@ -641,9 +669,9 @@ export async function confirmStudentGrade(studentId) {
     throw new Error('Estudiante no encontrado o ID inválido.');
   }
 
-  // Marcar calificacion_confirmada = true y fecha_confirmacion = CURRENT_TIMESTAMP
+  // Marcar calificacion_confirmada = true, estado_evaluacion = 'finalizado' y fecha_confirmacion = CURRENT_TIMESTAMP
   await pool.query(
-    'UPDATE usuarios SET calificacion_confirmada = TRUE, fecha_confirmacion = CURRENT_TIMESTAMP WHERE id = $1',
+    "UPDATE usuarios SET calificacion_confirmada = TRUE, estado_evaluacion = 'finalizado', fecha_confirmacion = CURRENT_TIMESTAMP WHERE id = $1",
     [studentId]
   );
 
@@ -657,8 +685,45 @@ export async function confirmStudentGrade(studentId) {
     success: true,
     studentId,
     studentName: student.nombre,
+    estado_evaluacion: 'finalizado',
     calificacion_confirmada: true,
     fecha_confirmacion: new Date().toISOString()
+  };
+}
+
+/**
+ * Modificar el estado de evaluación por el Docente: 'pendiente', 'evaluando' o 'finalizado'
+ * REGLA: Cuando pasa a 'finalizado' no permite modificar nada y el estudiante puede ver su nota.
+ */
+export async function updateEvaluationState(studentId, nuevoEstado) {
+  if (!['pendiente', 'evaluando', 'finalizado'].includes(nuevoEstado)) {
+    throw new Error("Estado no válido. Debe ser 'pendiente', 'evaluando' o 'finalizado'.");
+  }
+
+  const student = await findUserById(studentId);
+  if (!student || student.rol !== 'estudiante') {
+    throw new Error('Estudiante no encontrado o ID inválido.');
+  }
+
+  if (student.calificacion_confirmada || student.estado_evaluacion === 'finalizado') {
+    throw new Error('La calificación ya fue finalizada y cerrada por el docente. No se permite modificar el estado.');
+  }
+
+  if (nuevoEstado === 'finalizado') {
+    return confirmStudentGrade(studentId);
+  }
+
+  await pool.query(
+    'UPDATE usuarios SET estado_evaluacion = $1 WHERE id = $2',
+    [nuevoEstado, studentId]
+  );
+
+  return {
+    success: true,
+    studentId,
+    studentName: student.nombre,
+    estado_evaluacion: nuevoEstado,
+    calificacion_confirmada: false
   };
 }
 
@@ -667,17 +732,19 @@ export async function saveEvaluation({ evaluadorId, evaluadoId, calificaciones, 
     throw new Error('Regla de negocio: Un estudiante no puede evaluarse a sí mismo.');
   }
 
-  // Verificar si la calificación del estudiante ya fue confirmada por el docente
+  // Verificar si la calificación del estudiante ya fue confirmada o finalizada por el docente
   const checkRes = await pool.query(
-    'SELECT calificacion_confirmada, nombre FROM usuarios WHERE id = $1',
+    'SELECT estado_evaluacion, calificacion_confirmada, nombre FROM usuarios WHERE id = $1',
     [evaluadoId]
   );
-  if (checkRes.rows[0]?.calificacion_confirmada) {
-    throw new Error(`La calificación de ${checkRes.rows[0].nombre} ya fue confirmada y cerrada por el docente titular. No se permiten más modificaciones.`);
+  if (checkRes.rows[0]?.calificacion_confirmada || checkRes.rows[0]?.estado_evaluacion === 'finalizado') {
+    throw new Error(`La calificación de ${checkRes.rows[0].nombre} ya fue confirmada y cerrada por el docente titular (estado finalizado). No se permiten más modificaciones.`);
   }
 
   const notaCalculada = calculateEvaluationScore(calificaciones);
   const jsonStr = JSON.stringify(calificaciones);
+  // La retroalimentación es OPCIONAL según requerimiento
+  const cleanComentario = (comentario && typeof comentario === 'string') ? comentario.trim() : '';
 
   const upsertQuery = `
     INSERT INTO evaluaciones (evaluador_id, evaluado_id, nota_final, calificaciones_json, comentario)
@@ -691,7 +758,14 @@ export async function saveEvaluation({ evaluadorId, evaluadoId, calificaciones, 
     RETURNING *
   `;
 
-  const res = await pool.query(upsertQuery, [evaluadorId, evaluadoId, notaCalculada, jsonStr, comentario.trim()]);
+  const res = await pool.query(upsertQuery, [evaluadorId, evaluadoId, notaCalculada, jsonStr, cleanComentario]);
+
+  // Si estaba en 'pendiente', transiciona automáticamente a 'evaluando'
+  await pool.query(
+    "UPDATE usuarios SET estado_evaluacion = 'evaluando' WHERE id = $1 AND (estado_evaluacion = 'pendiente' OR estado_evaluacion IS NULL) AND calificacion_confirmada = FALSE",
+    [evaluadoId]
+  );
+
   return res.rows[0];
 }
 
@@ -701,7 +775,7 @@ export async function getPeersForStudent(studentId) {
 
   const query = `
     SELECT u.id, u.username, u.nombre, u.email, u.codigo, u.grupo, u.avatar,
-           u.calificacion_confirmada, u.fecha_confirmacion,
+           u.calificacion_confirmada, u.fecha_confirmacion, u.estado_evaluacion,
            ev.id AS evaluacion_id,
            ev.nota_final,
            ev.calificaciones_json,
@@ -730,9 +804,11 @@ export async function getPeersForStudent(studentId) {
 
   return peers.map(p => {
     const peerImgs = allImgs.filter(img => img.estudiante_id === p.id);
+    const isFinalizado = !!p.calificacion_confirmada || p.estado_evaluacion === 'finalizado';
     return {
       ...p,
-      calificacion_confirmada: !!p.calificacion_confirmada,
+      estado_evaluacion: isFinalizado ? 'finalizado' : (p.estado_evaluacion || 'pendiente'),
+      calificacion_confirmada: isFinalizado,
       fecha_confirmacion: p.fecha_confirmacion || null,
       nota_final: p.nota_final ? parseFloat(p.nota_final) : null,
       yaEvaluado: !!p.evaluacion_id,

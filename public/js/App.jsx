@@ -125,38 +125,6 @@ function LoginView({ onLoginSuccess, onGoRegister }) {
     }
   };
 
-  const handleQuickDocente = async () => {
-    setLoading(true);
-    try {
-      const res = await api.login('raunogroch', 'admin123');
-      if (res.success) {
-        onLoginSuccess(res.user);
-      } else {
-        setError(res.error || 'No se pudo iniciar sesión con las credenciales de docente.');
-      }
-    } catch (err) {
-      setError('No se pudo conectar con el servidor.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickEstudiante = async () => {
-    setLoading(true);
-    try {
-      const res = await api.login('estudiante', 'estudiante123');
-      if (res.success) {
-        onLoginSuccess(res.user);
-      } else {
-        setError(res.error || 'No se pudo iniciar sesión con las credenciales de estudiante.');
-      }
-    } catch (err) {
-      setError('No se pudo conectar con el servidor.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="max-w-md mx-auto bg-white rounded-3xl shadow-xl border border-slate-200 p-8 my-8">
       <div className="text-center mb-6">
@@ -167,56 +135,14 @@ function LoginView({ onLoginSuccess, onGoRegister }) {
         <p className="text-xs text-slate-500 mt-1">Sistema de Evaluación y Portafolio Web (PostgreSQL Docker)</p>
       </div>
 
-      {/* Acceso Rápido 1: Docente */}
-      <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 mb-3">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-[11px] font-bold text-indigo-800 uppercase tracking-wider block">
-            👑 Docente Titular
-          </span>
-          <span className="text-[10px] font-mono font-bold bg-indigo-200/60 text-indigo-900 px-2 py-0.5 rounded-md">
-            raunogroch
-          </span>
-        </div>
-        <p className="text-xs text-indigo-700 mb-2.5">
-          Gestiona estudiantes registrados y carga capturas en Desktop, Tablet y Móvil.
-        </p>
-        <button
-          type="button"
-          onClick={handleQuickDocente}
-          disabled={loading}
-          className="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-200 flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <span>Ingresar como Docente (raunogroch / admin123)</span>
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-          </svg>
-        </button>
-      </div>
-
-      {/* Acceso Rápido 2: Estudiante */}
-      <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 mb-6">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
-            🎓 Estudiante (Sesión Activa)
-          </span>
-          <span className="text-[10px] font-mono font-bold bg-emerald-200/60 text-emerald-900 px-2 py-0.5 rounded-md">
-            estudiante
-          </span>
-        </div>
-        <p className="text-xs text-emerald-700 mb-2.5">
-          Mateo Sandoval: Maquetas cargadas en las 3 secciones y compañeros asignados.
-        </p>
-        <button
-          type="button"
-          onClick={handleQuickEstudiante}
-          disabled={loading}
-          className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-200 flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <span>Ingresar como Estudiante (estudiante / estudiante123)</span>
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-          </svg>
-        </button>
+      {/* Indicador de Red Local */}
+      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 mb-6 text-center">
+        <span className="text-[11px] font-bold text-slate-700 block">
+          📡 Conexión desde otros equipos/celulares en la misma Wi-Fi:
+        </span>
+        <code className="text-xs font-mono font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-lg border border-indigo-200 inline-block mt-1">
+          http://192.168.100.14:3000
+        </code>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -227,7 +153,7 @@ function LoginView({ onLoginSuccess, onGoRegister }) {
             required
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
-            placeholder="raunogroch o correo de estudiante"
+            placeholder="correo de estudiante"
             className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 focus:bg-white focus:ring-2 focus:ring-indigo-100 outline-none transition-all"
           />
         </div>
@@ -239,7 +165,7 @@ function LoginView({ onLoginSuccess, onGoRegister }) {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="admin123"
+            placeholder="Introduce tu contraseña"
             className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 focus:bg-white focus:ring-2 focus:ring-indigo-100 outline-none transition-all"
           />
         </div>
@@ -281,8 +207,6 @@ function LoginView({ onLoginSuccess, onGoRegister }) {
 function RegisterView({ onRegisterSuccess, onGoLogin }) {
   const [formData, setFormData] = useState({
     nombre: '',
-    codigo: '',
-    grupo: 'Equipo Alpha - E-Commerce',
     email: '',
     password: ''
   });
@@ -322,6 +246,16 @@ function RegisterView({ onRegisterSuccess, onGoLogin }) {
         <p className="text-xs text-slate-500 mt-1">Crea tu cuenta para participar y evaluar a tus compañeros</p>
       </div>
 
+      {/* Indicador de Red Local */}
+      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 mb-6 text-center">
+        <span className="text-[11px] font-bold text-slate-700 block">
+          📡 Conexión desde otros equipos/celulares en la misma Wi-Fi:
+        </span>
+        <code className="text-xs font-mono font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-lg border border-indigo-200 inline-block mt-1">
+          http://192.168.100.14:3000
+        </code>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">Nombre Completo <span className="text-rose-500">*</span></label>
@@ -334,35 +268,6 @@ function RegisterView({ onRegisterSuccess, onGoLogin }) {
             placeholder="Ej. Fernanda Ortiz"
             className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 focus:bg-white focus:ring-2 focus:ring-indigo-100 outline-none transition-all"
           />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Código Universitario <span className="text-rose-500">*</span></label>
-            <input
-              type="text"
-              required
-              name="codigo"
-              value={formData.codigo}
-              onChange={handleChange}
-              placeholder="UPDS-84920"
-              className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 focus:bg-white focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Equipo / Grupo <span className="text-rose-500">*</span></label>
-            <select
-              name="grupo"
-              value={formData.grupo}
-              onChange={handleChange}
-              className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-600 focus:bg-white focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-medium"
-            >
-              <option value="Equipo Alpha - E-Commerce">Equipo Alpha - E-Commerce</option>
-              <option value="Equipo Beta - Dashboard">Equipo Beta - Dashboard</option>
-              <option value="Equipo Gamma - Turismo">Equipo Gamma - Turismo</option>
-              <option value="Equipo Delta - Portafolio">Equipo Delta - Portafolio</option>
-            </select>
-          </div>
         </div>
 
         <div>
@@ -434,6 +339,8 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [confirmingId, setConfirmingId] = useState(null);
   const [actionFeedback, setActionFeedback] = useState(null);
+  const [liveSocketToast, setLiveSocketToast] = useState(null);
+  const [socketStatus, setSocketStatus] = useState('connecting');
 
   const loadStudents = async () => {
     setLoading(true);
@@ -449,37 +356,88 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
 
   useEffect(() => {
     loadStudents();
+
+    // 1. Sincronización en tiempo real vía WebSockets (calificaciones y nuevos estudiantes)
+    const socket = api.createRealtimeSocket((evt) => {
+      if (['STUDENT_REGISTERED', 'EVALUATION_SUBMITTED', 'STUDENT_STATE_UPDATED', 'GRADE_CONFIRMED', 'DATABASE_RESET'].includes(evt.type)) {
+        loadStudents();
+        if (evt.type === 'STUDENT_REGISTERED') {
+          const stName = evt.payload?.student?.nombre || 'Nuevo estudiante';
+          setLiveSocketToast(`⚡ ¡Nuevo estudiante registrado: ${stName}! Añadido automáticamente a la lista.`);
+          setTimeout(() => setLiveSocketToast(null), 5000);
+        } else if (evt.type === 'EVALUATION_SUBMITTED') {
+          const evalMsg = evt.payload?.nota_final !== undefined
+            ? `⚡ Nueva calificación recibida en tiempo real: ${Number(evt.payload.nota_final).toFixed(1)} pts`
+            : '⚡ Se registró una nueva calificación de estudiante en tiempo real vía Sockets.';
+          setLiveSocketToast(evalMsg);
+          setTimeout(() => setLiveSocketToast(null), 5000);
+        } else if (evt.type === 'STUDENT_STATE_UPDATED') {
+          setLiveSocketToast(`⚡ Estado de evaluación actualizado a "${evt.payload?.estado}" en tiempo real.`);
+          setTimeout(() => setLiveSocketToast(null), 4000);
+        }
+      }
+    }, (status) => setSocketStatus(status));
+
+    // 2. Sincronización complementaria vía Server-Sent Events (SSE)
+    let es = null;
+    try {
+      if (typeof window !== 'undefined' && typeof window.EventSource !== 'undefined') {
+        es = new EventSource(`${api.API_BASE || ''}/api/events`);
+        es.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (['STUDENT_REGISTERED', 'EVALUATION_SUBMITTED', 'STUDENT_STATE_UPDATED', 'GRADE_CONFIRMED', 'DATABASE_RESET'].includes(data.type)) {
+              loadStudents();
+            }
+          } catch (e) {}
+        };
+      }
+    } catch (e) {}
+
+    return () => {
+      if (socket) socket.close();
+      if (es) es.close();
+    };
   }, []);
 
-  const handleConfirmGrade = async (student) => {
-    if (student.calificacion_confirmada) return;
-    const confirmMsg = `¿Confirmar y cerrar definitivamente la calificación de ${student.nombre}?\n\nUna vez confirmada, ni el estudiante ni ningún compañero podrán modificar sus calificaciones.`;
-    if (!window.confirm(confirmMsg)) return;
+  const handleChangeEvaluationState = async (student, nuevoEstado) => {
+    if (student.estado_evaluacion === 'finalizado' && nuevoEstado !== 'finalizado') {
+      alert('Esta evaluación ya ha sido finalizada y no puede modificarse.');
+      return;
+    }
+    if (nuevoEstado === 'finalizado') {
+      const confirmMsg = `¿Confirmar y marcar como FINALIZADA la evaluación de ${student.nombre}?\n\nAl marcar como Finalizado:\n1. Se bloquearán las calificaciones y maquetas contra modificaciones.\n2. El estudiante podrá ver su calificación final oficial.`;
+      if (!window.confirm(confirmMsg)) return;
+    }
 
     setConfirmingId(student.id);
     setActionFeedback(null);
     try {
-      const res = await api.confirmGrade(student.id);
+      const res = await api.updateEvaluationState(student.id, nuevoEstado);
       if (res.success) {
         setActionFeedback({
           type: 'success',
-          message: `✓ Calificación de ${student.nombre} confirmada y cerrada exitosamente. Las notas han quedado bloqueadas.`
+          message: `✓ Estado de ${student.nombre} actualizado a "${nuevoEstado.toUpperCase()}".`
         });
         await loadStudents();
       } else {
         setActionFeedback({
           type: 'error',
-          message: res.error || 'No se pudo confirmar la calificación.'
+          message: res.error || 'No se pudo actualizar el estado de evaluación.'
         });
       }
     } catch (err) {
       setActionFeedback({
         type: 'error',
-        message: 'Error al conectar con el servidor para confirmar la calificación.'
+        message: 'Error al conectar con el servidor.'
       });
     } finally {
       setConfirmingId(null);
     }
+  };
+
+  const handleConfirmGrade = async (student) => {
+    return handleChangeEvaluationState(student, 'finalizado');
   };
 
   const totalDesktop = students.reduce((acc, s) => acc + s.count_desktop, 0);
@@ -521,9 +479,13 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
             >
               <span>🔍 Ver Auditoría de Calificaciones</span>
             </button>
-            <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              PostgreSQL (Docker)
+            <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-2" title="WebSockets conectado: las calificaciones y estados se actualizan automáticamente en tiempo real">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              WebSockets (Calificaciones en Vivo)
+            </span>
+            <span className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-xs font-bold flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+              PostgreSQL
             </span>
           </div>
         </div>
@@ -581,12 +543,26 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
           </div>
         </div>
 
+        {liveSocketToast && (
+          <div className="mb-4 p-4 rounded-2xl text-xs font-bold bg-indigo-900 text-indigo-100 border border-indigo-700 flex items-center justify-between shadow-md animate-pulse">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+              <span>{liveSocketToast}</span>
+            </div>
+            <button
+              onClick={() => setLiveSocketToast(null)}
+              className="text-indigo-300 hover:text-white font-bold ml-4 text-sm cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {actionFeedback && (
-          <div className={`mb-6 p-4 rounded-2xl text-xs font-bold flex items-center justify-between shadow-xs ${
-            actionFeedback.type === 'success' 
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
-          }`}>
+          <div className={`mb-6 p-4 rounded-2xl text-xs font-bold flex items-center justify-between shadow-xs ${actionFeedback.type === 'success'
+            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+            : 'bg-rose-50 text-rose-800 border border-rose-200'
+            }`}>
             <span>{actionFeedback.message}</span>
             <button
               onClick={() => setActionFeedback(null)}
@@ -613,7 +589,7 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
                 <tr className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
                   <th className="py-3.5 px-4">Estudiante</th>
                   <th className="py-3.5 px-4 text-center">Coevaluación Recibida</th>
-                  <th className="py-3.5 px-4 text-center">Estado Calificación</th>
+                  <th className="py-3.5 px-4 text-center">Estado Calificación / Evaluación</th>
                   <th className="py-3.5 px-4 text-right">Acciones</th>
                 </tr>
               </thead>
@@ -659,17 +635,28 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
                       )}
                     </td>
 
-                    {/* Estado de Calificación */}
+                    {/* Estado de Evaluación (3 Estados: pendiente, evaluando, finalizado) */}
                     <td className="py-3 px-4 text-center whitespace-nowrap">
-                      {st.calificacion_confirmada ? (
+                      {st.estado_evaluacion === 'finalizado' || st.calificacion_confirmada ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          <span>✓ Confirmada</span>
-                          <span className="text-[10px] font-semibold text-emerald-700">(Bloqueada)</span>
+                          <span>✓ Finalizado</span>
+                          <span className="text-[10px] font-semibold text-emerald-700">(Bloqueado)</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          <span>⏳ Sin Confirmar</span>
-                        </span>
+                        <select
+                          data-testid={`estado-selector-${st.id}`}
+                          value={st.estado_evaluacion || 'pendiente'}
+                          disabled={confirmingId === st.id}
+                          onChange={(e) => handleChangeEvaluationState(st, e.target.value)}
+                          className={`text-xs font-bold px-2.5 py-1 rounded-xl border outline-none cursor-pointer ${st.estado_evaluacion === 'evaluando'
+                            ? 'bg-blue-50 text-blue-800 border-blue-300'
+                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                            }`}
+                        >
+                          <option value="pendiente">⏳ Pendiente</option>
+                          <option value="evaluando">🔄 Evaluando</option>
+                          <option value="finalizado">✓ Finalizado</option>
+                        </select>
                       )}
                     </td>
 
@@ -687,10 +674,10 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
                           </svg>
                         </button>
 
-                        {st.calificacion_confirmada ? (
+                        {st.estado_evaluacion === 'finalizado' || st.calificacion_confirmada ? (
                           <span
                             className="py-1.5 px-3 bg-slate-100 text-slate-400 text-xs font-bold rounded-lg border border-slate-200 inline-flex items-center gap-1 select-none"
-                            title="La calificación fue confirmada y cerrada por el docente. Ya no se pueden modificar las notas."
+                            title="Evaluación finalizada y cerrada. No se permiten más modificaciones."
                           >
                             <span>🔒 Cerrada</span>
                           </span>
@@ -699,9 +686,9 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
                             onClick={() => handleConfirmGrade(st)}
                             disabled={confirmingId === st.id}
                             className="py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-all shadow-xs cursor-pointer flex items-center gap-1"
-                            title="Confirmar la calificación definitiva y bloquear futuras modificaciones"
+                            title="Finalizar evaluación y bloquear futuras modificaciones"
                           >
-                            <span>{confirmingId === st.id ? 'Confirmando...' : '✓ Confirmar Nota'}</span>
+                            <span>{confirmingId === st.id ? 'Finalizando...' : '✓ Finalizar'}</span>
                           </button>
                         )}
                       </div>
@@ -715,6 +702,106 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
       </section>
     </div>
   );
+}
+
+/**
+ * -------------------------------------------------------------
+ * UTILIDAD DE OPTIMIZACIÓN DE IMÁGENES (Client-side)
+ * - Escala imágenes gigantes a resolución máxima recomendada (1920px)
+ * - Comprime a WebP/JPEG manteniendo fidelidad visual y detalles de diseño
+ * - Preserva archivos vectoriales SVG intactos
+ * - Reduce el peso hasta un 90% para transferencia inmediata en red local
+ * -------------------------------------------------------------
+ */
+export async function optimizeImageFile(file, maxDimension = 1920, quality = 0.85) {
+  if (!file) return null;
+
+  // Si es SVG, preservar como vector
+  if (file.type === 'image/svg+xml' || (file.name && file.name.toLowerCase().endsWith('.svg'))) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({
+        filename: file.name,
+        base64Data: reader.result,
+        optimized: false
+      });
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Fallback si no hay canvas en el entorno
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({
+        filename: file.name,
+        base64Data: reader.result,
+        optimized: false
+      });
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, width, height);
+        }
+
+        let outputType = 'image/webp';
+        let optimizedBase64 = canvas.toDataURL(outputType, quality);
+
+        // Fallback a JPEG si WebP no es compatible
+        if (!optimizedBase64 || !optimizedBase64.startsWith('data:image/webp')) {
+          outputType = 'image/jpeg';
+          optimizedBase64 = canvas.toDataURL(outputType, quality);
+        }
+
+        const ext = outputType === 'image/webp' ? '.webp' : '.jpg';
+        const cleanName = (file.name || 'maqueta').replace(/\.[^/.]+$/, "") + ext;
+
+        resolve({
+          filename: cleanName,
+          base64Data: optimizedBase64,
+          optimized: true,
+          width,
+          height
+        });
+      };
+      img.onerror = () => {
+        resolve({
+          filename: file.name,
+          base64Data: e.target.result,
+          optimized: false
+        });
+      };
+      img.src = e.target.result;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
 }
 
 /**
@@ -742,21 +829,48 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
   useEffect(() => {
     setLoading(true);
     loadDetail();
+
+    // Sincronización en vivo vía WebSockets para actualizar calificaciones y maquetas al instante
+    const socket = api.createRealtimeSocket((evt) => {
+      if (['EVALUATION_SUBMITTED', 'STUDENT_STATE_UPDATED', 'GRADE_CONFIRMED', 'IMAGES_UPDATED'].includes(evt.type)) {
+        loadDetail();
+      }
+    });
+
+    return () => {
+      if (socket) socket.close();
+    };
   }, [studentId]);
 
-  const handleUploadImage = async (seccion, file) => {
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64Data = reader.result;
+  const handleUploadImages = async (seccion, files) => {
+    const fileList = Array.isArray(files) ? files : [files];
+    if (fileList.length === 0) return;
+
+    // Optimizar imágenes antes de la transferencia para aligerar la carga en red local
+    const optimizedResults = await Promise.all(fileList.map(f => optimizeImageFile(f)));
+    const validItems = optimizedResults.filter(Boolean);
+    if (validItems.length === 0) return;
+
+    const items = validItems.map(item => ({
+      filename: item.filename,
+      base64Data: item.base64Data,
+      titulo: `${seccion.toUpperCase()} - ${item.filename}`
+    }));
+
+    if (items.length === 1) {
       await api.uploadImage(studentId, {
         seccion,
-        filename: file.name,
-        base64Data,
-        titulo: `${seccion.toUpperCase()} - ${file.name}`
+        filename: items[0].filename,
+        base64Data: items[0].base64Data,
+        titulo: items[0].titulo
       });
-      loadDetail();
-    };
-    reader.readAsDataURL(file);
+    } else {
+      await api.uploadImages(studentId, {
+        seccion,
+        imagenes: items
+      });
+    }
+    await loadDetail();
   };
 
   const handleDeleteImage = async (imageId) => {
@@ -823,22 +937,46 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
               <span className="px-3 py-0.5 text-xs font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                 {student.grupo}
               </span>
-              {student.calificacion_confirmada ? (
-                <span className="px-3 py-0.5 text-xs font-black rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                  ✓ Calificación Confirmada (Cerrada)
+              {student.estado_evaluacion === 'finalizado' || student.calificacion_confirmada ? (
+                <span className="px-3 py-1 text-xs font-black rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
+                  🔒 Finalizado (Evaluación Cerrada y Bloqueada)
                 </span>
               ) : (
-                <button
-                  onClick={async () => {
-                    if (window.confirm(`¿Confirmar y cerrar la calificación de ${student.nombre}?\n\nUna vez confirmada, no se permitirán más modificaciones.`)) {
-                      await api.confirmGrade(student.id);
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500 font-bold">Estado:</span>
+                  <select
+                    value={student.estado_evaluacion || 'pendiente'}
+                    onChange={async (e) => {
+                      const nuevo = e.target.value;
+                      if (nuevo === 'finalizado') {
+                        if (!window.confirm(`¿Confirmar y marcar como FINALIZADA la evaluación de ${student.nombre}?\n\nAl marcar como Finalizado:\n1. Se bloquearán las calificaciones y maquetas contra modificaciones.\n2. El estudiante podrá ver su calificación final oficial.`)) {
+                          return;
+                        }
+                      }
+                      await api.updateEvaluationState(student.id, nuevo);
                       loadDetail();
-                    }
-                  }}
-                  className="px-3 py-0.5 text-xs font-bold rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer flex items-center gap-1"
-                >
-                  ✓ Confirmar Calificación
-                </button>
+                    }}
+                    className={`text-xs font-bold px-3 py-1 rounded-xl border outline-none cursor-pointer ${student.estado_evaluacion === 'evaluando'
+                      ? 'bg-blue-50 text-blue-800 border-blue-300'
+                      : 'bg-amber-50 text-amber-800 border-amber-300'
+                      }`}
+                  >
+                    <option value="pendiente">⏳ Pendiente</option>
+                    <option value="evaluando">🔄 Evaluando</option>
+                    <option value="finalizado">✓ Finalizado</option>
+                  </select>
+                  <button
+                    onClick={async () => {
+                      if (window.confirm(`¿Confirmar y finalizar la evaluación de ${student.nombre}?\n\nAl marcar como Finalizado se bloquearán las modificaciones y el estudiante podrá ver su calificación final oficial.`)) {
+                        await api.updateEvaluationState(student.id, 'finalizado');
+                        loadDetail();
+                      }
+                    }}
+                    className="px-3 py-1 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer flex items-center gap-1"
+                  >
+                    ✓ Finalizar
+                  </button>
+                </div>
               )}
             </div>
             <p className="text-xs text-slate-500 mt-1">
@@ -882,11 +1020,10 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
 
         {/* Mensaje de Confirmación de Sincronización */}
         {syncResult && (
-          <div className={`mt-5 p-4 rounded-2xl text-xs border transition-all ${
-            syncResult.error 
-              ? 'bg-rose-500/20 text-rose-200 border-rose-500/30' 
-              : 'bg-emerald-500/20 text-emerald-200 border-emerald-500/30'
-          }`}>
+          <div className={`mt-5 p-4 rounded-2xl text-xs border transition-all ${syncResult.error
+            ? 'bg-rose-500/20 text-rose-200 border-rose-500/30'
+            : 'bg-emerald-500/20 text-emerald-200 border-emerald-500/30'
+            }`}>
             {syncResult.error ? (
               <p>❌ {syncResult.error}</p>
             ) : (
@@ -925,7 +1062,7 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
           badgeColor="indigo"
           icon="💻"
           images={student.imagenes.desktop}
-          onUpload={(file) => handleUploadImage('desktop', file)}
+          onUpload={(files) => handleUploadImages('desktop', files)}
           onDelete={handleDeleteImage}
           onOpenLightbox={onOpenLightbox}
         />
@@ -938,7 +1075,7 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
           badgeColor="purple"
           icon="📱"
           images={student.imagenes.tablet}
-          onUpload={(file) => handleUploadImage('tablet', file)}
+          onUpload={(files) => handleUploadImages('tablet', files)}
           onDelete={handleDeleteImage}
           onOpenLightbox={onOpenLightbox}
         />
@@ -951,7 +1088,7 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
           badgeColor="emerald"
           icon="📲"
           images={student.imagenes.movil}
-          onUpload={(file) => handleUploadImage('movil', file)}
+          onUpload={(files) => handleUploadImages('movil', files)}
           onDelete={handleDeleteImage}
           onOpenLightbox={onOpenLightbox}
         />
@@ -963,20 +1100,74 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
 /**
  * -------------------------------------------------------------
  * COMPONENTE: SECCIÓN INDIVIDUAL DE IMÁGENES (ImageSection)
+ * Con soporte de Arrastrar y Soltar (Drag & Drop) y Subida Múltiple
  * -------------------------------------------------------------
  */
 function ImageSection({ seccion, title, subtitle, badgeColor, icon, images, onUpload, onDelete, onOpenLightbox }) {
+  const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState('');
 
-  const handleFileChange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const processFiles = async (fileList) => {
+    const rawFiles = Array.from(fileList);
+    // Filtrar archivos de imagen válidos (PNG, JPG, JPEG, WEBP, SVG)
+    const validFiles = rawFiles.filter(f =>
+      (f.type && f.type.startsWith('image/')) || /\.(png|jpe?g|webp|svg)$/i.test(f.name)
+    );
+
+    if (validFiles.length === 0) {
+      alert('Por favor selecciona o suelta únicamente archivos de imagen (PNG, JPG, WEBP o SVG).');
+      return;
+    }
 
     setUploading(true);
+    setUploadProgress(`Subiendo ${validFiles.length} imagen${validFiles.length > 1 ? 'es' : ''}...`);
     try {
-      await onUpload(file);
+      await onUpload(validFiles);
+    } catch (err) {
+      console.error('Error al subir imágenes:', err);
+      alert('Ocurrió un error al subir las imágenes.');
     } finally {
       setUploading(false);
+      setUploadProgress('');
+    }
+  };
+
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setIsDragging(false);
+  };
+
+  const handleDrop = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      await processFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleFileChange = async (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      await processFiles(e.target.files);
       e.target.value = '';
     }
   };
@@ -1003,27 +1194,72 @@ function ImageSection({ seccion, title, subtitle, badgeColor, icon, images, onUp
         </div>
       </div>
 
-      {/* Zona de Subida */}
-      <div className="border-2 border-dashed border-slate-200 hover:border-indigo-400 rounded-2xl p-6 text-center bg-slate-50/60 transition-all">
+      {/* Zona de Subida con Soporte Drag & Drop y Múltiples Archivos */}
+      <div
+        data-testid={`dropzone-${seccion}`}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`relative border-2 border-dashed rounded-2xl p-7 text-center transition-all duration-200 ${isDragging
+          ? 'border-indigo-600 bg-indigo-50/90 ring-4 ring-indigo-200 shadow-xl scale-[1.01]'
+          : 'border-slate-300 hover:border-indigo-400 bg-slate-50/70 hover:bg-slate-50'
+          }`}
+      >
         <input
           type="file"
           id={`upload-${seccion}`}
           accept="image/png, image/jpeg, image/webp, image/svg+xml"
+          multiple
+          disabled={uploading}
           onChange={handleFileChange}
           className="hidden"
         />
-        <label htmlFor={`upload-${seccion}`} className="cursor-pointer block">
-          <div className="w-12 h-12 bg-white rounded-2xl shadow-sm text-slate-700 flex items-center justify-center mx-auto mb-2 border border-slate-200">
-            <svg className="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
+
+        {isDragging ? (
+          <div className="py-4 pointer-events-none animate-pulse">
+            <div className="w-16 h-16 bg-indigo-600 text-white rounded-2xl shadow-lg flex items-center justify-center mx-auto mb-3">
+              <svg className="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+            </div>
+            <span className="text-base font-black text-indigo-800 block">
+              ¡Suelta aquí todas las imágenes para {title}!
+            </span>
+            <span className="text-xs font-semibold text-indigo-600 mt-1 block">
+              Se subirán y guardarán todas automáticamente en la subcarpeta {seccion}/
+            </span>
           </div>
-          <span className="text-xs font-bold text-slate-800 block">Cargar Imagen para {title}</span>
-          <span className="text-[11px] text-slate-400 mt-0.5 block">Soporta formatos PNG, JPG, WEBP o SVG</span>
-          <span className="inline-block mt-3 px-3 py-1 bg-white text-xs font-bold text-slate-700 rounded-lg border border-slate-200 shadow-xs hover:border-slate-400">
-            {uploading ? '⏳ Guardando en el servidor...' : 'Seleccionar Archivo'}
-          </span>
-        </label>
+        ) : (
+          <label htmlFor={`upload-${seccion}`} className="cursor-pointer block">
+            <div className="w-14 h-14 bg-white rounded-2xl shadow-sm text-slate-700 flex items-center justify-center mx-auto mb-3 border border-slate-200 hover:scale-105 transition-transform">
+              <svg className="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <span className="text-sm font-black text-slate-800 block">
+              Arrastra y suelta imágenes aquí o haz clic para explorar
+            </span>
+            <span className="text-xs text-slate-500 mt-1 block">
+              Soporta soltar o seleccionar múltiples imágenes a la vez (PNG, JPG, WEBP, SVG)
+            </span>
+            <span className="inline-flex items-center gap-2 mt-4 px-4 py-2 bg-white text-xs font-bold text-slate-700 rounded-xl border border-slate-200 shadow-xs hover:border-slate-400 hover:text-indigo-600 transition-all">
+              {uploading ? (
+                <>
+                  <span className="inline-block animate-spin rounded-full h-3.5 w-3.5 border-2 border-indigo-600 border-t-transparent"></span>
+                  <span>{uploadProgress || 'Guardando en el servidor...'}</span>
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                  </svg>
+                  <span>Seleccionar Archivos (Múltiples)</span>
+                </>
+              )}
+            </span>
+          </label>
+        )}
       </div>
 
       {/* Galería de la Sección */}
@@ -1094,9 +1330,10 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
   const [peers, setPeers] = useState([]);
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [liveToast, setLiveToast] = useState(null);
 
-  const loadStudentData = async () => {
-    setLoading(true);
+  const loadStudentData = async (isBackground = false) => {
+    if (!isBackground) setLoading(true);
     try {
       const [peersData, studentData] = await Promise.all([
         api.getPeers(currentUser.id),
@@ -1107,12 +1344,62 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!isBackground) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadStudentData();
+
+    // 1. Sincronización nativa por WebSockets para obtener calificaciones, notas y nuevos compañeros en tiempo real
+    const socket = api.createRealtimeSocket((evt) => {
+      if (['STUDENT_REGISTERED', 'IMAGES_UPDATED', 'IMAGES_DELETED', 'GRADE_CONFIRMED', 'EVALUATION_SUBMITTED', 'STUDENT_STATE_UPDATED'].includes(evt.type)) {
+        loadStudentData(true);
+        if (evt.type === 'STUDENT_REGISTERED') {
+          const stName = evt.payload?.student?.nombre || 'Nuevo estudiante';
+          setLiveToast(`👋 ¡Nuevo compañero registrado: ${stName}! Añadido automáticamente a tu tabla.`);
+          setTimeout(() => setLiveToast(null), 6000);
+        } else if (evt.type === 'EVALUATION_SUBMITTED') {
+          setLiveToast('⚡ Se ha registrado una nueva coevaluación en tiempo real vía WebSockets.');
+          setTimeout(() => setLiveToast(null), 5000);
+        } else if (evt.type === 'GRADE_CONFIRMED' || evt.type === 'STUDENT_STATE_UPDATED') {
+          setLiveToast('🎓 ¡Tu calificación ha sido confirmada por el docente! Puedes ver tu nota oficial ahora.');
+          setTimeout(() => setLiveToast(null), 7000);
+        } else if (evt.type === 'IMAGES_UPDATED') {
+          setLiveToast('⚡ El docente cargó o actualizó maquetas. Se han visualizado automáticamente en tu equipo.');
+          setTimeout(() => setLiveToast(null), 6000);
+        }
+      }
+    });
+
+    // 2. Sincronización complementaria vía Server-Sent Events (SSE)
+    let es = null;
+    try {
+      if (typeof window !== 'undefined' && typeof window.EventSource !== 'undefined') {
+        const sseUrl = `${api.API_BASE || ''}/api/events`;
+        es = new EventSource(sseUrl);
+
+        es.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (['STUDENT_REGISTERED', 'IMAGES_UPDATED', 'IMAGES_DELETED', 'GRADE_CONFIRMED', 'EVALUATION_SUBMITTED', 'STUDENT_STATE_UPDATED'].includes(data.type)) {
+              loadStudentData(true);
+            }
+          } catch (e) { }
+        };
+      }
+    } catch (err) {}
+
+    // 3. Polling inteligente de respaldo cada 5 segundos
+    const pollInterval = setInterval(() => {
+      loadStudentData(true);
+    }, 5000);
+
+    return () => {
+      if (socket) socket.close();
+      if (es) es.close();
+      clearInterval(pollInterval);
+    };
   }, [currentUser.id]);
 
   const imgs = detail?.imagenes || { desktop: [], tablet: [], movil: [] };
@@ -1129,26 +1416,128 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
             className="w-20 h-20 rounded-2xl object-cover ring-4 ring-emerald-50 border border-emerald-400"
           />
           <div className="text-center sm:text-left flex-1">
-            <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800">
-              Estudiante Registrado
-            </span>
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800">
+                Estudiante Registrado
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                <span>WebSockets Activo (Calificación en Vivo)</span>
+              </span>
+            </div>
             <h2 className="text-2xl font-black text-slate-900 mt-1">{currentUser.nombre}</h2>
             <p className="text-xs text-slate-500 font-mono">{currentUser.codigo} • {currentUser.email}</p>
             <p className="text-xs font-semibold text-indigo-600 mt-1">{currentUser.grupo}</p>
 
             <div className="mt-4 p-4 bg-indigo-50/60 rounded-2xl border border-indigo-100 text-xs text-indigo-900">
-              🎉 <strong>¡Bienvenido a tu panel de Diseño Web I!</strong> Aquí puedes consultar tus maquetas en las 3 secciones (Desktop, Tablet y Móvil) y calificar a tus compañeros de equipo con la rúbrica oficial.
+              🎉 <strong>¡Bienvenido a tu panel de Diseño Web I!</strong> Aquí puedes consultar tus maquetas en las 3 secciones (Desktop, Tablet y Móvil) y calificar a tus compañeros de equipo con la rúbrica oficial. Las maquetas cargadas por el docente se visualizan automáticamente en tu equipo.
             </div>
           </div>
         </div>
       </section>
 
+      {/* Notificación en vivo cuando el docente sube fotos */}
+      {liveToast && (
+        <div className="mb-6 p-4 bg-gradient-to-r from-emerald-600 to-indigo-600 text-white rounded-2xl text-xs font-bold shadow-lg flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-300 animate-ping"></span>
+            <span>{liveToast}</span>
+          </div>
+          <button onClick={() => setLiveToast(null)} className="text-white/80 hover:text-white ml-3 font-bold cursor-pointer text-sm">✕</button>
+        </div>
+      )}
+
+      {/* ESTADO OFICIAL DE EVALUACIÓN Y CALIFICACIÓN FINAL (Visible cuando está Finalizado) */}
+      {detail?.estado_evaluacion === 'finalizado' || detail?.calificacion_confirmada ? (
+        <section className="bg-gradient-to-r from-emerald-950 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-xl border border-emerald-500/30">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-emerald-500/20">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-400 text-slate-950 uppercase tracking-wider">
+                  ✓ Evaluación Finalizada
+                </span>
+                <span className="text-xs text-emerald-300 font-bold">
+                  Calificación Oficial Confirmada por el Docente
+                </span>
+              </div>
+              <h3 className="text-2xl font-black text-white mt-1">Tu Calificación Definitiva Oficial</h3>
+              <p className="text-xs text-slate-300 mt-1 max-w-xl">
+                El docente titular ha finalizado y cerrado tu proceso de evaluación. A continuación puedes consultar tu nota oficial y las retroalimentaciones formativas de tus compañeros.
+              </p>
+            </div>
+
+            <div className="text-center md:text-right bg-slate-900/90 p-5 rounded-2xl border border-emerald-500/30 min-w-[200px] shadow-lg">
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Nota Oficial</span>
+              <span className="text-4xl sm:text-5xl font-black text-emerald-400">
+                {detail.promedioNota !== null ? Number(detail.promedioNota).toFixed(1) : '0.0'}
+              </span>
+              <span className="text-xs text-slate-400 block mt-1">/ 100 puntos</span>
+            </div>
+          </div>
+
+          {/* Lista de Retroalimentaciones y Evaluaciones Recibidas */}
+          {detail.evaluacionesRecibidas && detail.evaluacionesRecibidas.length > 0 && (
+            <div className="mt-6">
+              <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">
+                Evaluaciones y Retroalimentaciones Recibidas ({detail.evaluacionesRecibidas.length})
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {detail.evaluacionesRecibidas.map((ev, idx) => (
+                  <div key={ev.id || idx} className="bg-slate-800/70 p-4 rounded-2xl border border-slate-700/60 text-xs">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-bold text-slate-200">Evaluación #{idx + 1}</span>
+                      <span className="font-black text-emerald-400 bg-emerald-500/20 px-2.5 py-0.5 rounded-lg border border-emerald-500/30">
+                        {Number(ev.nota_final).toFixed(1)} / 100 pts
+                      </span>
+                    </div>
+                    {ev.calificaciones && (
+                      <div className="flex flex-wrap gap-2 text-[11px] text-slate-300 mb-2 font-mono">
+                        <span>💻 Desktop: <strong className="text-indigo-400">{ev.calificaciones.desktop}</strong></span>
+                        <span>• 📱 Tablet: <strong className="text-purple-400">{ev.calificaciones.tablet}</strong></span>
+                        <span>• 📲 Móvil: <strong className="text-emerald-400">{ev.calificaciones.movil}</strong></span>
+                      </div>
+                    )}
+                    {ev.comentario ? (
+                      <p className="text-slate-300 italic bg-slate-900/60 p-3 rounded-xl border border-slate-700/40">
+                        "{ev.comentario}"
+                      </p>
+                    ) : (
+                      <p className="text-slate-400 italic text-[11px]">Sin comentarios cualitativos adicionales.</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="bg-amber-50 border border-amber-200 rounded-3xl p-5 mb-8 text-amber-900 flex items-center justify-between shadow-xs">
+          <div className="flex items-center gap-3">
+            <span className="text-2xl">⏳</span>
+            <div>
+              <h4 className="text-sm font-bold">
+                Estado de tu Evaluación: {detail?.estado_evaluacion === 'evaluando' ? '🔄 En proceso de Coevaluación' : '⏳ Pendiente'}
+              </h4>
+              <p className="text-xs text-amber-800">
+                Tu calificación oficial y retroalimentación estarán disponibles aquí una vez que el docente finalice el proceso.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* MÓDULO: COEVALUACIÓN DE COMPAÑEROS */}
       <section className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8 mb-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-100">
           <div>
-            <h3 className="text-lg font-black text-slate-900">Calificar a tus Compañeros de Equipo</h3>
-            <p className="text-xs text-slate-500">Evalúa cada vista (Desktop, Tablet y Móvil) de 0 a 100 puntos observando las maquetas del proyecto.</p>
+            <div className="flex items-center gap-2 mb-1">
+              <h3 className="text-lg font-black text-slate-900">Calificar a tus Compañeros de Equipo</h3>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>Auto-sincronizado</span>
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">Evalúa cada vista (Desktop, Tablet y Móvil) de 0 a 100 puntos observando las maquetas del proyecto. Las imágenes cargadas por el docente aparecen automáticamente en tu pantalla.</p>
           </div>
           <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200">
             {completedPeers} de {peers.length} evaluados
@@ -1222,37 +1611,40 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
                       )}
                     </td>
 
-                    {/* Estado Docente */}
+                    {/* Estado Docente (3 Estados) */}
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {peer.calificacion_confirmada ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          🔒 Calificación Confirmada
+                      {peer.estado_evaluacion === 'finalizado' || peer.calificacion_confirmada ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          ✓ Finalizado
+                        </span>
+                      ) : peer.estado_evaluacion === 'evaluando' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                          🔄 Evaluando
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
-                          ⏳ Abierta
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                          ⏳ Pendiente
                         </span>
                       )}
                     </td>
 
                     {/* Acción */}
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      {peer.calificacion_confirmada ? (
+                      {peer.estado_evaluacion === 'finalizado' || peer.calificacion_confirmada ? (
                         <span
                           className="py-1.5 px-3 bg-slate-100 text-slate-400 text-xs font-bold rounded-lg border border-slate-200 inline-flex items-center gap-1 select-none"
                           data-testid={`peer-confirmado-${peer.id}`}
-                          title="Calificación confirmada por el docente titular. Ya no se permiten modificaciones."
+                          title="Evaluación finalizada y cerrada por el docente titular. No se permiten modificaciones."
                         >
-                          <span>🔒 Cerrada</span>
+                          <span>🔒 Finalizado</span>
                         </span>
                       ) : (
                         <button
                           onClick={() => onOpenEvaluateModal(peer, () => loadStudentData())}
-                          className={`py-1.5 px-3 text-xs font-bold rounded-lg transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5 ${
-                            peer.yaEvaluado
-                              ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
-                              : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-100'
-                          }`}
+                          className={`py-1.5 px-3 text-xs font-bold rounded-lg transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5 ${peer.yaEvaluado
+                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                            : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-100'
+                            }`}
                         >
                           <span>{peer.yaEvaluado ? '✏️ Modificar' : '⭐ Evaluar (0 a 100)'}</span>
                         </button>
@@ -1436,16 +1828,16 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
  * -------------------------------------------------------------
  */
 function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric, onOpenLightbox }) {
-  // Inicializar calificaciones de 0 a 100 para cada vista
+  // Inicializar calificaciones de 0 a 100 para cada vista (iniciando por defecto desde 0 pts)
   const [calificaciones, setCalificaciones] = useState(() => {
     if (peer.calificaciones && peer.calificaciones.desktop !== undefined) {
       return {
-        desktop: Math.max(0, Math.min(100, Number(peer.calificaciones.desktop) || 85)),
-        tablet: Math.max(0, Math.min(100, Number(peer.calificaciones.tablet) || 85)),
-        movil: Math.max(0, Math.min(100, Number(peer.calificaciones.movil) || 85))
+        desktop: Math.max(0, Math.min(100, Number(peer.calificaciones.desktop) ?? 0)),
+        tablet: Math.max(0, Math.min(100, Number(peer.calificaciones.tablet) ?? 0)),
+        movil: Math.max(0, Math.min(100, Number(peer.calificaciones.movil) ?? 0))
       };
     }
-    return { desktop: 85, tablet: 85, movil: 85 };
+    return { desktop: 0, tablet: 0, movil: 0 };
   });
 
   const [peerImages, setPeerImages] = useState(peer.imagenes || { desktop: [], tablet: [], movil: [] });
@@ -1455,18 +1847,45 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric,
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  // Cargar las imágenes más recientes del estudiante evaluado para garantizar visualización
+  // Cargar y sincronizar automáticamente las imágenes más recientes del estudiante evaluado
   useEffect(() => {
-    if (peer?.id) {
-      api.getStudentDetail(peer.id)
-        .then(res => {
-          if (res?.student?.imagenes) {
-            setPeerImages(res.student.imagenes);
-          }
-        })
-        .catch(() => {})
-        .finally(() => setLoadingImages(false));
-    }
+    const refreshImages = () => {
+      if (peer?.id) {
+        api.getStudentDetail(peer.id)
+          .then(res => {
+            if (res?.student?.imagenes) {
+              setPeerImages(res.student.imagenes);
+            }
+          })
+          .catch(() => { })
+          .finally(() => setLoadingImages(false));
+      }
+    };
+
+    refreshImages();
+
+    // Sincronización en tiempo real para visualizar imágenes al instante mientras el modal está abierto
+    let es = null;
+    try {
+      if (typeof window !== 'undefined' && typeof window.EventSource !== 'undefined') {
+        es = new EventSource(`${api.API_BASE || ''}/api/events`);
+        es.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (['IMAGES_UPDATED', 'IMAGES_DELETED'].includes(data.type)) {
+              refreshImages();
+            }
+          } catch (e) { }
+        };
+      }
+    } catch (e) { }
+
+    const interval = setInterval(refreshImages, 4000);
+
+    return () => {
+      if (es) es.close();
+      clearInterval(interval);
+    };
   }, [peer?.id]);
 
   const numDesktop = Math.max(0, Math.min(100, Number(calificaciones.desktop) || 0));
@@ -1524,12 +1943,8 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric,
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (peer.calificacion_confirmada) {
-      setError('La calificación de este estudiante ya fue confirmada y cerrada por el docente titular. No se permiten más modificaciones.');
-      return;
-    }
-    if (comentario.trim().length < 10) {
-      setError('Por favor redacta una retroalimentación formativa de al menos 10 caracteres sobre las maquetas evaluadas.');
+    if (peer.calificacion_confirmada || peer.estado_evaluacion === 'finalizado') {
+      setError('La evaluación de este estudiante ya fue finalizada y cerrada por el docente titular. No se permiten más modificaciones.');
       return;
     }
 
@@ -1545,7 +1960,7 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric,
           tablet: numTablet,
           movil: numMovil
         },
-        comentario: comentario.trim()
+        comentario: (comentario || '').trim()
       });
 
       if (res.success) {
@@ -1632,7 +2047,7 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric,
         <form onSubmit={handleSubmit} className="mt-6 space-y-6">
           {/* RENDERIZADO DE LAS 3 VISTAS: DESKTOP, TABLET Y MÓVIL */}
           {SECCIONES.filter(s => activeTab === 'all' || activeTab === s.id).map((seccion) => {
-            const score = calificaciones[seccion.id] ?? 85;
+            const score = calificaciones[seccion.id] ?? 0;
             const images = peerImages[seccion.id] || [];
 
             return (
@@ -1761,11 +2176,10 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric,
                           key={preset}
                           type="button"
                           onClick={() => handleScoreChange(seccion.id, preset)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                            score === preset
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 border-slate-200'
-                          }`}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${score === preset
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 border-slate-200'
+                            }`}
                         >
                           {preset} pts
                         </button>
@@ -1810,27 +2224,26 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric,
             </div>
           </div>
 
-          {/* RETROALIMENTACIÓN CUALITATIVA */}
+          {/* RETROALIMENTACIÓN FORMATIVA (OPCIONAL) */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Retroalimentación Cualitativa Formativa <span className="text-rose-500">*</span>
+              Retroalimentación Formativa (Opcional)
             </label>
             <p className="text-xs text-slate-400 mb-2">
-              Explica a tu compañero tus observaciones sobre sus maquetas Desktop, Tablet y Móvil (mínimo 10 caracteres).
+              Puedes dejar observaciones o sugerencias constructivas a tu compañero sobre sus maquetas (opcional).
             </p>
             <textarea
-              required
               rows="3"
               value={comentario}
               onChange={(e) => setComentario(e.target.value)}
-              placeholder="Ejemplo: La vista desktop tiene excelente alineación y contraste de colores, en tablet la reorganización a 2 columnas funciona bien, y en móvil los botones tienen buen tamaño para el pulgar..."
+              placeholder="Comentarios u observaciones sobre el diseño, colores, fuentes o distribución (opcional)..."
               className="w-full text-xs p-3 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all"
             />
           </div>
 
-          {peer.calificacion_confirmada && (
+          {(peer.calificacion_confirmada || peer.estado_evaluacion === 'finalizado') && (
             <div className="bg-amber-50 text-amber-900 border border-amber-300 p-4 rounded-2xl text-xs font-bold flex items-center gap-2">
-              <span>🔒 Esta calificación ya fue confirmada y cerrada por el docente titular. No se permiten modificaciones.</span>
+              <span>🔒 Esta evaluación ya fue finalizada y cerrada por el docente titular. No se permiten modificaciones.</span>
             </div>
           )}
 
@@ -1851,14 +2264,13 @@ function EvaluatePeerModal({ peer, currentStudentId, onClose, onSuccess, rubric,
             </button>
             <button
               type="submit"
-              disabled={submitting || peer.calificacion_confirmada}
-              className={`w-full sm:w-auto px-6 py-2.5 text-xs font-black rounded-xl transition-all flex items-center justify-center gap-2 ${
-                peer.calificacion_confirmada 
-                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300'
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200 cursor-pointer'
-              }`}
+              disabled={submitting || peer.calificacion_confirmada || peer.estado_evaluacion === 'finalizado'}
+              className={`w-full sm:w-auto px-6 py-2.5 text-xs font-black rounded-xl transition-all flex items-center justify-center gap-2 ${peer.calificacion_confirmada || peer.estado_evaluacion === 'finalizado'
+                ? 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300'
+                : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200 cursor-pointer'
+                }`}
             >
-              <span>{peer.calificacion_confirmada ? '🔒 Calificación Cerrada (No Modificable)' : submitting ? 'Guardando...' : `Guardar Evaluación (${averageScore.toFixed(1)} / 100 pts)`}</span>
+              <span>{peer.calificacion_confirmada || peer.estado_evaluacion === 'finalizado' ? '🔒 Evaluación Cerrada (No Modificable)' : submitting ? 'Guardando...' : `Guardar Evaluación (${averageScore.toFixed(1)} / 100 pts)`}</span>
             </button>
           </div>
         </form>
@@ -2057,7 +2469,7 @@ function App() {
     setCurrentUser(user);
     try {
       localStorage.setItem('upds_session_user', JSON.stringify(user));
-    } catch (e) {}
+    } catch (e) { }
     if (user.rol === 'docente') {
       setCurrentView('docente-students');
     } else {
@@ -2069,7 +2481,7 @@ function App() {
     setCurrentUser(null);
     try {
       localStorage.removeItem('upds_session_user');
-    } catch (e) {}
+    } catch (e) { }
     setSelectedStudentId(null);
     setCurrentView('login');
   };
@@ -2087,7 +2499,7 @@ function App() {
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <span>
-              <strong>🐘 PostgreSQL 16 en Docker Activo (Puerto 5433):</strong> Docente registrado: <code className="text-indigo-300 font-mono">raunogroch</code> / <code className="text-indigo-300 font-mono">admin123</code>.
+              <strong>🐘 PostgreSQL 16 en Docker Activo (Puerto 5433):</strong> Docente registrado: <code className="text-indigo-300 font-mono">raul.noguera.rocha</code> / <code className="text-indigo-300 font-mono">admin.123</code>.
             </span>
           </div>
           <span className="text-slate-400 font-mono text-[11px]">Diseño Web I • UPDS</span>
