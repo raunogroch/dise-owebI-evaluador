@@ -104,6 +104,16 @@ describe('🖥️ SUITE 2: Pruebas de Vistas e Interfaz DOM con JSDOM', () => {
     assert.ok(appCode.includes('raul.noguera.rocha'), 'Debe referenciar el username del docente raul.noguera.rocha');
     assert.ok(appCode.includes('admin.123'), 'Debe referenciar la contraseña admin.123');
   });
+
+  it('2.5 Modal Lightbox configurado con z-[100] y orden superior sobre el modal de coevaluación', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('z-[100]'), 'LightboxModal debe tener z-[100] para estar por encima de todos los modales');
+    const evaluateModalIndex = appCode.indexOf('<EvaluatePeerModal');
+    const lightboxModalIndex = appCode.lastIndexOf('<LightboxModal');
+    assert.ok(evaluateModalIndex !== -1, 'Debe renderizar EvaluatePeerModal');
+    assert.ok(lightboxModalIndex !== -1, 'Debe renderizar LightboxModal');
+    assert.ok(lightboxModalIndex > evaluateModalIndex, 'LightboxModal debe renderizarse después de EvaluatePeerModal para asegurar prioridad de apilamiento');
+  });
 });
 
 describe('🔐 SUITE 3: Pruebas de Autenticación y Login (Docente y Estudiante)', () => {
@@ -466,6 +476,20 @@ describe('🖼️ SUITE 6: Pruebas de Carga en las Tres Secciones (Desktop, Tabl
     assert.ok(appCode.includes('EventSource'), 'Debe utilizar EventSource para escuchar eventos en vivo');
     assert.ok(appCode.includes('IMAGES_UPDATED'), 'Debe manejar el evento IMAGES_UPDATED para actualizar maquetas');
   });
+
+  it('6.13 Soporte para arrastrar carpetas completas y extraer únicamente imágenes (traverseFileSystemEntry y extractFilesFromDataTransfer)', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('traverseFileSystemEntry'), 'Debe existir la función traverseFileSystemEntry para lectura recursiva de carpetas');
+    assert.ok(appCode.includes('extractFilesFromDataTransfer'), 'Debe existir extractFilesFromDataTransfer para procesar DataTransferItem');
+    assert.ok(appCode.includes('isImageFile'), 'Debe filtrar estrictamente solo archivos de imagen ignorando no-imágenes');
+    assert.ok(appCode.includes('webkitGetAsEntry'), 'Debe usar webkitGetAsEntry para acceder a carpetas arrastradas');
+  });
+
+  it('6.14 Soporte de selector de carpeta completa con webkitdirectory y directory', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('webkitdirectory'), 'Debe contar con input con atributo webkitdirectory');
+    assert.ok(appCode.includes('Seleccionar Carpeta'), 'Debe incluir un botón específico para Seleccionar Carpeta');
+  });
 });
 
 describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pares', () => {
@@ -477,6 +501,13 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
     const unconfirmed = data.students.filter(s => !s.calificacion_confirmada);
     studentAId = unconfirmed[0].id;
     studentBId = unconfirmed[1].id;
+
+    // Habilitar al expositor studentBId en estado 'evaluando' para que sus compañeros puedan evaluarlo
+    await fetchAPI(`/api/estudiantes/${studentBId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ estado: 'evaluando' })
+    });
   });
 
   it('7.1 /api/rubrica debe devolver los 4 criterios oficiales y sus pesos deben sumar exactamente 100%', async () => {
@@ -617,6 +648,48 @@ describe('⚖️ SUITE 7: Pruebas de Rúbrica Oficial y Coevaluación entre Pare
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
     assert.ok(appCode.includes('return { desktop: 0, tablet: 0, movil: 0 };'), 'Las calificaciones iniciales deben comenzar en 0');
     assert.ok(appCode.includes('calificaciones[seccion.id] ?? 0;'), 'El fallback de puntaje debe ser 0 y no 85');
+  });
+
+  it('7.11 Los estudiantes NO pueden acceder a la información ni evaluar a un expositor en estado "pendiente"', async () => {
+    // Asegurar que studentAId esté en estado 'pendiente'
+    await fetchAPI(`/api/estudiantes/${studentAId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ estado: 'pendiente' })
+    });
+
+    // 1. GET /api/estudiantes/:id desde otro estudiante debe rechazar con 403
+    const detailRes = await fetchAPI(`/api/estudiantes/${studentAId}`, {
+      headers: { 'x-user-role': 'estudiante', 'x-user-id': String(studentBId) }
+    });
+    assert.strictEqual(detailRes.status, 403, 'Debe rechazar con 403 si el expositor no está en estado evaluando');
+
+    // 2. GET /api/estudiantes/:id/pares no debe exponer imágenes de un expositor en estado pendiente
+    const peersRes = await fetchAPI(`/api/estudiantes/${studentBId}/pares`);
+    assert.strictEqual(peersRes.status, 200);
+    const peerA = peersRes.data.peers.find(p => p.id === studentAId);
+    assert.ok(peerA, 'studentAId debe aparecer en la lista de pares de studentBId');
+    assert.strictEqual(peerA.accesoHabilitado, false, 'accesoHabilitado debe ser false cuando está pendiente');
+    assert.strictEqual(peerA.imagenes.desktop.length, 0, 'No debe exponer imágenes desktop cuando está pendiente');
+    assert.strictEqual(peerA.imagenes.tablet.length, 0, 'No debe exponer imágenes tablet cuando está pendiente');
+    assert.strictEqual(peerA.imagenes.movil.length, 0, 'No debe exponer imágenes movil cuando está pendiente');
+
+    // 3. POST /api/evaluaciones debe rechazar con 400 si el expositor está en estado pendiente
+    const evalRes = await fetchAPI('/api/evaluaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        evaluadorId: studentBId,
+        evaluadoId: studentAId,
+        calificaciones: { desktop: 80, tablet: 80, movil: 80 }
+      })
+    });
+    assert.strictEqual(evalRes.status, 400, 'No debe permitir guardar evaluación si el docente no habilitó estado evaluando');
+
+    // 4. Frontend debe restringir el botón Evaluar únicamente al estado evaluando
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes("peer.estado_evaluacion === 'evaluando'"), 'La UI debe habilitar Evaluar solo en estado evaluando');
+    assert.ok(appCode.includes('Esperando al docente'), 'Debe mostrar estado bloqueado mientras el docente no habilite evaluando');
   });
 });
 
@@ -839,6 +912,13 @@ describe('🎓 SUITE 9: 3 Estados de Evaluación Docente, Bloqueo de Finalizado 
     assert.strictEqual(regRes.status, 201);
     const newStudentId = regRes.data.user.id;
 
+    // Habilitar en estado 'evaluando' por el docente
+    await fetchAPI(`/api/estudiantes/${newStudentId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ estado: 'evaluando' })
+    });
+
     // Evaluador envía calificación con comentario vacío
     const evalRes = await fetchAPI('/api/evaluaciones', {
       method: 'POST',
@@ -859,6 +939,69 @@ describe('🎓 SUITE 9: 3 Estados de Evaluación Docente, Bloqueo de Finalizado 
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
     assert.ok(appCode.includes('pendiente') && appCode.includes('evaluando') && appCode.includes('finalizado'), 'Debe incluir los 3 estados');
     assert.ok(appCode.includes('Retroalimentación Formativa (Opcional)'), 'Debe indicar que la retroalimentación es opcional');
+  });
+
+  it('9.7 El docente puede iniciar una cuenta regresiva para finalizar la evaluación otorgando N segundos a los estudiantes', async () => {
+    if (!testStudentId) return;
+
+    // Iniciar cuenta regresiva de 45 segundos
+    const res = await fetchAPI(`/api/estudiantes/${testStudentId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ estado: 'finalizado', segundos: 45 })
+    });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.success, true);
+    assert.strictEqual(res.data.temporizadorActivo, true);
+    assert.strictEqual(res.data.segundos, 45);
+    assert.ok(res.data.endsAt > Date.now(), 'endsAt debe ser un timestamp futuro');
+  });
+
+  it('9.8 Un usuario no docente no puede iniciar cuenta regresiva ni cancelar temporizador (403)', async () => {
+    if (!testStudentId) return;
+
+    // Intento con rol estudiante
+    const res = await fetchAPI(`/api/estudiantes/${testStudentId}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'estudiante' },
+      body: JSON.stringify({ estado: 'finalizado', segundos: 30 })
+    });
+    assert.strictEqual(res.status, 403);
+
+    const cancelRes = await fetchAPI(`/api/estudiantes/${testStudentId}/temporizador-cierre`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'estudiante' }
+    });
+    assert.strictEqual(cancelRes.status, 403);
+  });
+
+  it('9.9 El docente puede consultar los temporizadores activos en /api/evaluaciones/temporizadores y cancelarlos', async () => {
+    if (!testStudentId) return;
+
+    const listRes = await fetchAPI('/api/evaluaciones/temporizadores');
+    assert.strictEqual(listRes.status, 200);
+    assert.ok(Array.isArray(listRes.data.temporizadores), 'Debe devolver un arreglo de temporizadores');
+    const timer = listRes.data.temporizadores.find(t => t.studentId === testStudentId);
+    assert.ok(timer, 'El estudiante debe figurar en la lista de temporizadores activos');
+    assert.ok(timer.segundosRestantes > 0, 'Debe tener segundos restantes positivos');
+
+    // Cancelar temporizador
+    const cancelRes = await fetchAPI(`/api/estudiantes/${testStudentId}/temporizador-cierre`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' }
+    });
+    assert.strictEqual(cancelRes.status, 200);
+    assert.strictEqual(cancelRes.data.success, true);
+  });
+
+  it('9.10 El frontend incluye el modal FinalizeTimerModal con opciones de segundos y la actualización en tiempo real sin recargar pantalla', () => {
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('FinalizeTimerModal'), 'Debe incluir el modal FinalizeTimerModal para escoger segundos');
+    assert.ok(appCode.includes('Tiempo de Gracia para Finalizar'), 'Debe titular Tiempo de Gracia para Finalizar');
+    assert.ok(appCode.includes('activeTimers'), 'Debe gestionar activeTimers con cuenta regresiva en vivo');
+    assert.ok(appCode.includes('loadStudents(true)'), 'Debe ejecutar loadStudents en modo silencioso sin desmontar la pantalla ni spinner');
+    assert.ok(appCode.includes('EVALUATION_COUNTDOWN_STARTED'), 'Debe escuchar EVALUATION_COUNTDOWN_STARTED');
   });
 });
 
@@ -938,6 +1081,13 @@ describe('⚡ SUITE 10: Sockets en Tiempo Real (WebSockets ws) para Calificacion
         email: `ws.evaluado.${Date.now()}@upds.net`,
         password: 'password123'
       })
+    });
+
+    // Habilitar s2 en estado 'evaluando' por el docente
+    await fetchAPI(`/api/estudiantes/${s2.data.user.id}/estado-evaluacion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' },
+      body: JSON.stringify({ estado: 'evaluando' })
     });
 
     const evalPromise = new Promise((resolve, reject) => {

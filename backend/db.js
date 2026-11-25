@@ -353,7 +353,7 @@ export async function findUserByUsernameOrEmail(identifier) {
 
 export async function findUserById(id) {
   const query = `
-    SELECT id, username, nombre, email, rol, codigo, grupo, avatar, calificacion_confirmada, fecha_confirmacion, created_at 
+    SELECT id, username, nombre, email, rol, codigo, grupo, avatar, calificacion_confirmada, fecha_confirmacion, estado_evaluacion, created_at 
     FROM usuarios 
     WHERE id = $1 
     LIMIT 1
@@ -419,17 +419,18 @@ export async function getAllStudents() {
     LEFT JOIN evaluaciones ev ON u.id = ev.evaluado_id
     WHERE u.rol = 'estudiante'
     GROUP BY u.id, u.calificacion_confirmada, u.fecha_confirmacion, u.estado_evaluacion
-    ORDER BY u.created_at DESC
+    ORDER BY
+      CASE
+        WHEN u.estado_evaluacion = 'evaluando' AND u.calificacion_confirmada = FALSE THEN 0
+        WHEN u.estado_evaluacion = 'pendiente' OR u.estado_evaluacion IS NULL THEN 1
+        ELSE 2
+      END ASC,
+      u.created_at DESC
   `;
   const res = await pool.query(query);
   return res.rows.map(r => {
     const isFinalizado = !!r.calificacion_confirmada || r.estado_evaluacion === 'finalizado';
-    let estado = r.estado_evaluacion || 'pendiente';
-    if (isFinalizado) {
-      estado = 'finalizado';
-    } else if (parseInt(r.total_evaluaciones_recibidas, 10) > 0 && estado === 'pendiente') {
-      estado = 'evaluando';
-    }
+    const estado = isFinalizado ? 'finalizado' : (r.estado_evaluacion || 'pendiente');
 
     return {
       ...r,
@@ -485,12 +486,7 @@ export async function getStudentWithImages(id) {
   const totalEvaluacionesRecibidas = evals.length;
 
   const isFinalizado = !!student.calificacion_confirmada || student.estado_evaluacion === 'finalizado';
-  let estado = student.estado_evaluacion || 'pendiente';
-  if (isFinalizado) {
-    estado = 'finalizado';
-  } else if (totalEvaluacionesRecibidas > 0 && estado === 'pendiente') {
-    estado = 'evaluando';
-  }
+  const estado = isFinalizado ? 'finalizado' : (student.estado_evaluacion || 'pendiente');
 
   // La evaluación se considera finalizada cuando el docente la cierra o cuando todos los compañeros evaluaron
   const evaluacionFinalizada = isFinalizado || (totalCompanerosEquipo > 0 
@@ -727,18 +723,56 @@ export async function updateEvaluationState(studentId, nuevoEstado) {
   };
 }
 
+/**
+ * Obtiene el resumen de calificaciones de un estudiante evaluado
+ * Utilizado para la difusión en vivo sin recarga de pantalla en la sesión docente
+ */
+export async function getStudentEvaluationSummary(studentId) {
+  const query = `
+    SELECT 
+      u.id,
+      u.nombre,
+      u.estado_evaluacion,
+      u.calificacion_confirmada,
+      AVG(ev.nota_final) as promedio_recibido,
+      COUNT(ev.id) as total_evaluaciones_recibidas
+    FROM usuarios u
+    LEFT JOIN evaluaciones ev ON u.id = ev.evaluado_id
+    WHERE u.id = $1
+    GROUP BY u.id, u.nombre, u.estado_evaluacion, u.calificacion_confirmada
+  `;
+  const res = await pool.query(query, [studentId]);
+  if (res.rows.length === 0) return null;
+  const row = res.rows[0];
+  return {
+    studentId: row.id,
+    nombre: row.nombre,
+    estado_evaluacion: row.estado_evaluacion,
+    calificacion_confirmada: row.calificacion_confirmada,
+    promedio_recibido: row.promedio_recibido ? Number(row.promedio_recibido) : 0,
+    total_evaluaciones_recibidas: parseInt(row.total_evaluaciones_recibidas, 10) || 0
+  };
+}
+
 export async function saveEvaluation({ evaluadorId, evaluadoId, calificaciones, comentario }) {
   if (evaluadorId === evaluadoId) {
     throw new Error('Regla de negocio: Un estudiante no puede evaluarse a sí mismo.');
   }
 
-  // Verificar si la calificación del estudiante ya fue confirmada o finalizada por el docente
+  // Verificar que el estudiante exista y esté habilitado en estado 'evaluando' por el docente
   const checkRes = await pool.query(
     'SELECT estado_evaluacion, calificacion_confirmada, nombre FROM usuarios WHERE id = $1',
     [evaluadoId]
   );
-  if (checkRes.rows[0]?.calificacion_confirmada || checkRes.rows[0]?.estado_evaluacion === 'finalizado') {
+  if (checkRes.rows.length === 0) {
+    throw new Error('Estudiante a evaluar no encontrado.');
+  }
+  const estadoActual = checkRes.rows[0].estado_evaluacion || 'pendiente';
+  if (checkRes.rows[0].calificacion_confirmada || estadoActual === 'finalizado') {
     throw new Error(`La calificación de ${checkRes.rows[0].nombre} ya fue confirmada y cerrada por el docente titular (estado finalizado). No se permiten más modificaciones.`);
+  }
+  if (estadoActual !== 'evaluando') {
+    throw new Error(`No puedes evaluar a ${checkRes.rows[0].nombre} todavía. El docente debe habilitarlo en estado "evaluando" primero.`);
   }
 
   const notaCalculada = calculateEvaluationScore(calificaciones);
@@ -760,12 +794,6 @@ export async function saveEvaluation({ evaluadorId, evaluadoId, calificaciones, 
 
   const res = await pool.query(upsertQuery, [evaluadorId, evaluadoId, notaCalculada, jsonStr, cleanComentario]);
 
-  // Si estaba en 'pendiente', transiciona automáticamente a 'evaluando'
-  await pool.query(
-    "UPDATE usuarios SET estado_evaluacion = 'evaluando' WHERE id = $1 AND (estado_evaluacion = 'pendiente' OR estado_evaluacion IS NULL) AND calificacion_confirmada = FALSE",
-    [evaluadoId]
-  );
-
   return res.rows[0];
 }
 
@@ -784,7 +812,13 @@ export async function getPeersForStudent(studentId) {
     FROM usuarios u
     LEFT JOIN evaluaciones ev ON (ev.evaluador_id = $1 AND ev.evaluado_id = u.id)
     WHERE u.rol = 'estudiante' AND u.id != $1 AND u.grupo = $2
-    ORDER BY u.nombre ASC
+    ORDER BY
+      CASE
+        WHEN u.estado_evaluacion = 'evaluando' AND u.calificacion_confirmada = FALSE THEN 0
+        WHEN u.estado_evaluacion = 'pendiente' OR u.estado_evaluacion IS NULL THEN 1
+        ELSE 2
+      END ASC,
+      u.nombre ASC
   `;
 
   const res = await pool.query(query, [studentId, student.grupo]);
@@ -805,19 +839,28 @@ export async function getPeersForStudent(studentId) {
   return peers.map(p => {
     const peerImgs = allImgs.filter(img => img.estudiante_id === p.id);
     const isFinalizado = !!p.calificacion_confirmada || p.estado_evaluacion === 'finalizado';
+    const estado = isFinalizado ? 'finalizado' : (p.estado_evaluacion || 'pendiente');
+    const accesoHabilitado = estado === 'evaluando';
     return {
       ...p,
-      estado_evaluacion: isFinalizado ? 'finalizado' : (p.estado_evaluacion || 'pendiente'),
+      estado_evaluacion: estado,
+      accesoHabilitado,
       calificacion_confirmada: isFinalizado,
       fecha_confirmacion: p.fecha_confirmacion || null,
       nota_final: p.nota_final ? parseFloat(p.nota_final) : null,
       yaEvaluado: !!p.evaluacion_id,
       calificaciones: p.calificaciones_json ? (typeof p.calificaciones_json === 'string' ? JSON.parse(p.calificaciones_json) : p.calificaciones_json) : null,
-      imagenes: {
-        desktop: peerImgs.filter(img => img.seccion === 'desktop'),
-        tablet: peerImgs.filter(img => img.seccion === 'tablet'),
-        movil: peerImgs.filter(img => img.seccion === 'movil')
-      }
+      imagenes: accesoHabilitado
+        ? {
+            desktop: peerImgs.filter(img => img.seccion === 'desktop'),
+            tablet: peerImgs.filter(img => img.seccion === 'tablet'),
+            movil: peerImgs.filter(img => img.seccion === 'movil')
+          }
+        : {
+            desktop: [],
+            tablet: [],
+            movil: []
+          }
     };
   });
 }

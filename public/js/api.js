@@ -132,16 +132,35 @@ export const api = {
     return res.json();
   },
 
-  // Modificar estado de evaluación (pendiente, evaluando, finalizado)
-  async updateEvaluationState(studentId, estado) {
+  // Modificar estado de evaluación (pendiente, evaluando, finalizado) con soporte de temporizador de gracia en segundos
+  async updateEvaluationState(studentId, estado, segundos = 0) {
     const res = await fetch(`${API_BASE}/api/estudiantes/${studentId}/estado-evaluacion`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-user-role': 'docente'
       },
-      body: JSON.stringify({ estado, solicitanteRol: 'docente' })
+      body: JSON.stringify({ estado, segundos, solicitanteRol: 'docente' })
     });
+    return res.json();
+  },
+
+  // Cancelar cuenta regresiva de cierre de evaluación
+  async cancelEvaluationTimer(studentId) {
+    const res = await fetch(`${API_BASE}/api/estudiantes/${studentId}/temporizador-cierre`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-role': 'docente'
+      },
+      body: JSON.stringify({ solicitanteRol: 'docente' })
+    });
+    return res.json();
+  },
+
+  // Consultar temporizadores activos
+  async getEvaluationTimers() {
+    const res = await fetch(`${API_BASE}/api/evaluaciones/temporizadores`);
     return res.json();
   },
 

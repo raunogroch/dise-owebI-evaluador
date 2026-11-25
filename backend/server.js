@@ -29,8 +29,13 @@ import {
   getPeersForStudent,
   getAllEvaluationsAudit,
   resetAndCleanDatabase,
-  updateEvaluationState
+  updateEvaluationState,
+  getStudentEvaluationSummary
 } from './db.js';
+
+// Mapa de temporizadores de cuenta regresiva activos para finalización de estudiantes
+// studentId -> { studentId, studentName, endsAt, segundos, timer }
+export const activeEvaluationTimers = new Map();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -322,11 +327,17 @@ export const server = http.createServer(async (req, res) => {
 
       // Si quien consulta no es docente, ocultar promedios en la lista general de estudiantes
       const sanitized = students.map(st => {
+        const timerInfo = activeEvaluationTimers.has(st.id) ? {
+          activo: true,
+          segundosRestantes: Math.max(0, Math.round((activeEvaluationTimers.get(st.id).endsAt - Date.now()) / 1000)),
+          endsAt: activeEvaluationTimers.get(st.id).endsAt
+        } : null;
+
         if (requesterRole && requesterRole !== 'docente') {
           const { promedio_recibido, total_evaluaciones_recibidas, ...publicInfo } = st;
-          return publicInfo;
+          return { ...publicInfo, temporizador: timerInfo };
         }
-        return st;
+        return { ...st, temporizador: timerInfo };
       });
 
       return sendJSON(res, 200, { students: sanitized });
@@ -349,8 +360,15 @@ export const server = http.createServer(async (req, res) => {
       const isDocente = requesterRole === 'docente' || (!requesterRole && !requesterId);
       const isOwner = requesterId === studentId;
 
-      // REGLA DE PRIVACIDAD: "el estudiante es el único que tiene que ver su nota y el docente"
+      // REGLA DE ACCESO Y PRIVACIDAD:
+      // 1. Un estudiante ajeno NO puede acceder a la información del expositor si no está en estado 'evaluando'
+      // 2. "el estudiante es el único que tiene que ver su nota y el docente"
       if (!isDocente && !isOwner) {
+        if (studentData.estado_evaluacion !== 'evaluando') {
+          return sendJSON(res, 403, {
+            error: 'Acceso denegado: El docente aún no ha habilitado a este expositor en estado "Evaluando".'
+          });
+        }
         // Ningún otro estudiante puede ver la nota ni los comentarios de su compañero
         const { promedioNota, evaluacionesRecibidas, evaluacionFinalizada, ...safeData } = studentData;
         return sendJSON(res, 200, {
@@ -560,6 +578,7 @@ export const server = http.createServer(async (req, res) => {
 
     // Cambiar estado de evaluación de un estudiante: 'pendiente', 'evaluando', 'finalizado' (Exclusivo Docente)
     // REGLA: Cuando pase a finalizado no permite modificar nada que los estudiantes puedan ver
+    // NUEVA REGLA: El docente puede escoger cuántos segundos dar de tiempo a los estudiantes para calificar antes del cierre
     const estadoMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/estado-evaluacion$/);
     if (estadoMatch && req.method === 'POST') {
       const studentId = Number(estadoMatch[1]);
@@ -573,9 +592,65 @@ export const server = http.createServer(async (req, res) => {
         });
       }
 
-      const { estado } = body;
+      const { estado, segundos } = body;
       if (!estado || !['pendiente', 'evaluando', 'finalizado'].includes(estado)) {
         return sendJSON(res, 400, { error: "El estado de evaluación debe ser 'pendiente', 'evaluando' o 'finalizado'." });
+      }
+
+      const tiempoSegundos = parseInt(segundos, 10);
+      // Si el docente solicita finalizar con una cuenta regresiva de N segundos
+      if (estado === 'finalizado' && !isNaN(tiempoSegundos) && tiempoSegundos > 0) {
+        if (activeEvaluationTimers.has(studentId)) {
+          clearTimeout(activeEvaluationTimers.get(studentId).timer);
+          activeEvaluationTimers.delete(studentId);
+        }
+
+        const endsAt = Date.now() + tiempoSegundos * 1000;
+        const studentInfo = await findUserById(studentId);
+
+        const timer = setTimeout(async () => {
+          try {
+            activeEvaluationTimers.delete(studentId);
+            await updateEvaluationState(studentId, 'finalizado');
+            broadcastEvent('STUDENT_STATE_UPDATED', { studentId, estado: 'finalizado' });
+            broadcastEvent('GRADE_CONFIRMED', { studentId });
+            broadcastEvent('EVALUATION_COUNTDOWN_ENDED', { studentId });
+          } catch (e) {
+            console.error('Error al finalizar evaluación tras cuenta regresiva:', e);
+          }
+        }, tiempoSegundos * 1000);
+
+        activeEvaluationTimers.set(studentId, {
+          studentId,
+          studentName: studentInfo?.nombre || '',
+          segundos: tiempoSegundos,
+          endsAt,
+          timer
+        });
+
+        broadcastEvent('EVALUATION_COUNTDOWN_STARTED', {
+          studentId,
+          studentName: studentInfo?.nombre || '',
+          segundos: tiempoSegundos,
+          endsAt
+        });
+
+        return sendJSON(res, 200, {
+          success: true,
+          temporizadorActivo: true,
+          segundos: tiempoSegundos,
+          endsAt,
+          studentId,
+          estado_evaluacion: 'finalizando',
+          message: `Cuenta regresiva iniciada: ${tiempoSegundos} segundos para que los compañeros completen su calificación.`
+        });
+      }
+
+      // Si pasa a finalizado sin temporizador (inmediato) o cambia de estado, limpiar timer previo si existía
+      if (activeEvaluationTimers.has(studentId)) {
+        clearTimeout(activeEvaluationTimers.get(studentId).timer);
+        activeEvaluationTimers.delete(studentId);
+        broadcastEvent('EVALUATION_COUNTDOWN_CANCELLED', { studentId });
       }
 
       try {
@@ -594,6 +669,45 @@ export const server = http.createServer(async (req, res) => {
       }
     }
 
+    // Cancelar cuenta regresiva de cierre (Exclusivo Docente)
+    const cancelTimerMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/temporizador-cierre$/);
+    if (cancelTimerMatch && req.method === 'DELETE') {
+      const studentId = Number(cancelTimerMatch[1]);
+      const userRoleHeader = req.headers['x-user-role'];
+      const body = await parseJSONBody(req).catch(() => ({}));
+      const requesterRole = userRoleHeader || body.solicitanteRol || body.userRole;
+
+      if (requesterRole && requesterRole !== 'docente') {
+        return sendJSON(res, 403, {
+          error: 'Acceso denegado: Únicamente el docente titular tiene autorización para gestionar el temporizador.'
+        });
+      }
+
+      if (activeEvaluationTimers.has(studentId)) {
+        clearTimeout(activeEvaluationTimers.get(studentId).timer);
+        activeEvaluationTimers.delete(studentId);
+        broadcastEvent('EVALUATION_COUNTDOWN_CANCELLED', { studentId });
+        return sendJSON(res, 200, { success: true, message: 'Cuenta regresiva cancelada correctamente.' });
+      }
+      return sendJSON(res, 404, { error: 'No hay temporizador activo para este estudiante.' });
+    }
+
+    // Consultar temporizadores activos de evaluación
+    if (pathname === '/api/evaluaciones/temporizadores' && req.method === 'GET') {
+      const now = Date.now();
+      const list = [];
+      for (const [id, t] of activeEvaluationTimers.entries()) {
+        const remaining = Math.max(0, Math.round((t.endsAt - now) / 1000));
+        list.push({
+          studentId: id,
+          studentName: t.studentName,
+          segundosRestantes: remaining,
+          endsAt: t.endsAt
+        });
+      }
+      return sendJSON(res, 200, { temporizadores: list });
+    }
+
     // Eliminar una imagen
     const deleteMatch = pathname.match(/^\/api\/imagenes\/(\d+)$/);
     if (deleteMatch && req.method === 'DELETE') {
@@ -610,6 +724,7 @@ export const server = http.createServer(async (req, res) => {
 
     // Registrar o actualizar Evaluación por Pares
     // REGLA: La retroalimentación / comentario formativo NO es obligatorio
+    // REGLA EN VIVO: Transmite el resumen actualizado (promedio y total) para que la sesión del docente actualice sin refrescar pantalla
     if (pathname === '/api/evaluaciones' && req.method === 'POST') {
       const { evaluadorId, evaluadoId, calificaciones, comentario } = await parseJSONBody(req);
 
@@ -625,12 +740,23 @@ export const server = http.createServer(async (req, res) => {
           comentario: (comentario && typeof comentario === 'string') ? comentario.trim() : ''
         });
 
-        broadcastEvent('EVALUATION_SUBMITTED', { evaluadorId: Number(evaluadorId), evaluadoId: Number(evaluadoId) });
+        // Obtener resumen actualizado del estudiante evaluado para difusión en tiempo real
+        const summary = await getStudentEvaluationSummary(Number(evaluadoId));
+
+        broadcastEvent('EVALUATION_SUBMITTED', {
+          evaluadorId: Number(evaluadorId),
+          evaluadoId: Number(evaluadoId),
+          nota_final: Number(result.nota_final),
+          promedio_recibido: summary?.promedio_recibido ?? Number(result.nota_final),
+          total_evaluaciones_recibidas: summary?.total_evaluaciones_recibidas ?? 1,
+          evaluadoNombre: summary?.nombre || ''
+        });
 
         return sendJSON(res, 200, {
           success: true,
           message: 'Evaluación guardada exitosamente en PostgreSQL.',
-          evaluacion: result
+          evaluacion: result,
+          resumen: summary
         });
       } catch (err) {
         return sendJSON(res, 400, { error: err.message });
