@@ -1163,5 +1163,89 @@ describe('⚡ SUITE 10: Sockets en Tiempo Real (WebSockets ws) para Calificacion
     const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
     assert.ok(appCode.includes('STUDENT_REGISTERED'), 'App.jsx debe escuchar STUDENT_REGISTERED para actualizar las listas');
   });
+
+  it('10.7 El docente puede elegir un oponente al azar (sin texto de desafío), y el estudiante seleccionado debe aceptar el desafío', async () => {
+    const { data: listData } = await fetchAPI('/api/estudiantes', { headers: { 'x-user-role': 'docente' } });
+    assert.ok(listData.students.length >= 2, 'Deben existir al menos 2 estudiantes');
+    const expositor = listData.students[0];
+
+    // No docente debe ser rechazado con 403
+    const forbidden = await fetchAPI(`/api/estudiantes/${expositor.id}/desafio-aleatorio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'estudiante' }
+    });
+    assert.strictEqual(forbidden.status, 403);
+
+    const wsPromise = new Promise((resolve, reject) => {
+      const handler = (data) => {
+        try {
+          const msg = JSON.parse(data.toString());
+          if (msg.type === 'OPPONENT_CHALLENGE_SELECTED' && msg.payload?.expositorId === expositor.id) {
+            wsClient.off('message', handler);
+            resolve(msg);
+          }
+        } catch (e) {}
+      };
+      wsClient.on('message', handler);
+      setTimeout(() => reject(new Error('Timeout esperando OPPONENT_CHALLENGE_SELECTED')), 4000);
+    });
+
+    const res = await fetchAPI(`/api/estudiantes/${expositor.id}/desafio-aleatorio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-role': 'docente' }
+    });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.success, true);
+    assert.ok(res.data.desafio.oponenteId !== expositor.id, 'El oponente debe ser distinto del expositor');
+    assert.ok(res.data.desafio.oponenteNombre, 'Debe incluir nombre del oponente escogido');
+    assert.strictEqual(res.data.desafio.aceptado, false, 'Debe iniciar pendiente de aceptación');
+
+    const wsEvt = await wsPromise;
+    assert.strictEqual(wsEvt.payload.oponenteId, res.data.desafio.oponenteId);
+
+    // Otro estudiante no seleccionado no puede aceptar
+    const wrongAccept = await fetchAPI(`/api/estudiantes/${expositor.id}/aceptar-desafio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ oponenteId: expositor.id })
+    });
+    assert.strictEqual(wrongAccept.status, 403);
+
+    // El oponente seleccionado acepta el desafío y difunde OPPONENT_CHALLENGE_ACCEPTED
+    const wsAcceptPromise = new Promise((resolve, reject) => {
+      const handler = (data) => {
+        try {
+          const msg = JSON.parse(data.toString());
+          if (msg.type === 'OPPONENT_CHALLENGE_ACCEPTED' && msg.payload?.expositorId === expositor.id) {
+            wsClient.off('message', handler);
+            resolve(msg);
+          }
+        } catch (e) {}
+      };
+      wsClient.on('message', handler);
+      setTimeout(() => reject(new Error('Timeout esperando OPPONENT_CHALLENGE_ACCEPTED')), 4000);
+    });
+
+    const acceptRes = await fetchAPI(`/api/estudiantes/${expositor.id}/aceptar-desafio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ oponenteId: res.data.desafio.oponenteId })
+    });
+    assert.strictEqual(acceptRes.status, 200);
+    assert.strictEqual(acceptRes.data.desafio.aceptado, true);
+
+    const wsAccepted = await wsAcceptPromise;
+    assert.strictEqual(wsAccepted.payload.aceptado, true);
+
+    const activeRes = await fetchAPI('/api/desafios');
+    assert.strictEqual(activeRes.status, 200);
+    assert.ok(activeRes.data.desafios.some(d => d.expositorId === expositor.id && d.aceptado === true));
+
+    const appCode = fs.readFileSync(path.join(ROOT_DIR, 'public', 'js', 'App.jsx'), 'utf-8');
+    assert.ok(appCode.includes('btn-oponente-'), 'Debe existir el botón de oponente en la fila evaluando');
+    assert.ok(appCode.includes('Fuiste seleccionado'), 'Debe mostrar mensaje interno Fuiste seleccionado al estudiante');
+    assert.ok(appCode.includes('btn-aceptar-desafio'), 'Debe incluir el botón Aceptar Desafío para el oponente');
+    assert.ok(appCode.includes('Escogido:'), 'Debe mostrar quién fue escogido en la vista docente');
+  });
 });
 

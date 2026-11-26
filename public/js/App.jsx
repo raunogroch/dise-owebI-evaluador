@@ -664,6 +664,24 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
           setLiveSocketToast(`⚡ Estado de evaluación actualizado a "${evt.payload?.estado}" en tiempo real.`);
           setTimeout(() => setLiveSocketToast(null), 4000);
         }
+      } else if (evt.type === 'OPPONENT_CHALLENGE_SELECTED') {
+        const challenge = evt.payload;
+        if (challenge?.expositorId) {
+          setStudents((prev) =>
+            prev.map((st) => (st.id === challenge.expositorId ? { ...st, desafioActual: challenge } : st))
+          );
+          setLiveSocketToast(`🎯 Oponente escogido: ${challenge.oponenteNombre} (esperando aceptación)`);
+          setTimeout(() => setLiveSocketToast(null), 6000);
+        }
+      } else if (evt.type === 'OPPONENT_CHALLENGE_ACCEPTED') {
+        const challenge = evt.payload;
+        if (challenge?.expositorId) {
+          setStudents((prev) =>
+            prev.map((st) => (st.id === challenge.expositorId ? { ...st, desafioActual: challenge } : st))
+          );
+          setLiveSocketToast(`✅ ${challenge.oponenteNombre} aceptó el desafío contra ${challenge.expositorNombre}!`);
+          setTimeout(() => setLiveSocketToast(null), 6000);
+        }
       }
     }, (status) => setSocketStatus(status));
 
@@ -766,6 +784,36 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
 
   const handleConfirmGrade = async (student) => {
     setTimerModalStudent(student);
+  };
+
+  const handleSelectRandomOpponent = async (student) => {
+    setConfirmingId(student.id);
+    setActionFeedback(null);
+    try {
+      const res = await api.selectRandomOpponentChallenge(student.id);
+      if (res.success && res.desafio) {
+        const ch = res.desafio;
+        setStudents((prev) =>
+          prev.map((st) => (st.id === student.id ? { ...st, desafioActual: ch } : st))
+        );
+        setActionFeedback({
+          type: 'success',
+          message: `🎯 Oponente escogido para ${student.nombre}: ${ch.oponenteNombre} (esperando que acepte el desafío).`
+        });
+      } else {
+        setActionFeedback({
+          type: 'error',
+          message: res.error || 'No se pudo seleccionar un oponente aleatorio.'
+        });
+      }
+    } catch (err) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Error al seleccionar oponente aleatorio.'
+      });
+    } finally {
+      setConfirmingId(null);
+    }
   };
 
   const totalDesktop = students.reduce((acc, s) => acc + s.count_desktop, 0);
@@ -1017,20 +1065,36 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
                           <span className="text-[10px] font-semibold text-emerald-700">(Bloqueado)</span>
                         </span>
                       ) : st.estado_evaluacion === 'evaluando' ? (
-                        <div className="inline-flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                            🔄 Evaluando
-                          </span>
-                          <button
-                            type="button"
-                            data-testid={`btn-finalizar-${st.id}`}
-                            disabled={confirmingId === st.id}
-                            onClick={() => setTimerModalStudent(st)}
-                            className="py-1 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center gap-1"
-                            title="Escoger segundos antes de finalizar y bloquear la calificación"
-                          >
-                            <span>⏱️ Finalizar</span>
-                          </button>
+                        <div className="inline-flex flex-col items-center gap-1.5">
+                          <div className="inline-flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                              🔄 Evaluando
+                            </span>
+                            <button
+                              type="button"
+                              data-testid={`btn-finalizar-${st.id}`}
+                              disabled={confirmingId === st.id}
+                              onClick={() => setTimerModalStudent(st)}
+                              className="py-1 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center gap-1"
+                              title="Escoger segundos antes de finalizar y bloquear la calificación"
+                            >
+                              <span>⏱️ Finalizar</span>
+                            </button>
+                          </div>
+                          {st.desafioActual && (
+                            <div
+                              data-testid={`desafio-escogido-${st.id}`}
+                              className={`text-[10px] rounded-lg px-2 py-1 max-w-[260px] whitespace-normal text-left border ${st.desafioActual.aceptado
+                                ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                : 'bg-purple-50 text-purple-900 border-purple-200'
+                                }`}
+                            >
+                              <span className="font-black block">🎯 Escogido: {st.desafioActual.oponenteNombre}</span>
+                              <span className={st.desafioActual.aceptado ? 'text-emerald-700 font-bold' : 'text-purple-700'}>
+                                {st.desafioActual.aceptado ? '✅ Desafío aceptado' : '⏳ Esperando aceptación...'}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className="inline-flex items-center gap-2">
@@ -1064,6 +1128,19 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
                           </svg>
                         </button>
+
+                        {st.estado_evaluacion === 'evaluando' && !st.calificacion_confirmada && (
+                          <button
+                            type="button"
+                            data-testid={`btn-oponente-${st.id}`}
+                            disabled={confirmingId === st.id}
+                            onClick={() => handleSelectRandomOpponent(st)}
+                            className="py-1.5 px-3 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-lg transition-all shadow-xs cursor-pointer flex items-center gap-1"
+                            title="Elegir un oponente al azar y asignar un desafío"
+                          >
+                            <span>⚔️ Oponente</span>
+                          </button>
+                        )}
 
                         {st.estado_evaluacion === 'finalizado' || st.calificacion_confirmada ? (
                           <span
@@ -1877,6 +1954,7 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
   const [loading, setLoading] = useState(true);
   const [liveToast, setLiveToast] = useState(null);
   const [activeTimers, setActiveTimers] = useState({});
+  const [myChallenge, setMyChallenge] = useState(null);
 
   // Ticker de cuenta regresiva para los estudiantes
   useEffect(() => {
@@ -1905,13 +1983,21 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
   const loadStudentData = async (isBackground = false) => {
     if (!isBackground) setLoading(true);
     try {
-      const [peersData, studentData, timersData] = await Promise.all([
+      const [peersData, studentData, timersData, challengesData] = await Promise.all([
         api.getPeers(currentUser.id),
         api.getStudentDetail(currentUser.id),
-        api.getEvaluationTimers().catch(() => ({ temporizadores: [] }))
+        api.getEvaluationTimers().catch(() => ({ temporizadores: [] })),
+        api.getActiveChallenges().catch(() => ({ desafios: [] }))
       ]);
       setPeers(peersData.peers || []);
       setDetail(studentData.student || null);
+
+      if (challengesData?.desafios) {
+        const mine = challengesData.desafios.filter(c => c.oponenteId === currentUser.id);
+        if (mine.length > 0) {
+          setMyChallenge(mine[mine.length - 1]);
+        }
+      }
 
       if (timersData?.temporizadores) {
         const timersMap = {};
@@ -1988,6 +2074,18 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
           return next;
         });
         loadStudentData(true);
+      } else if (evt.type === 'OPPONENT_CHALLENGE_SELECTED') {
+        const ch = evt.payload;
+        if (ch && ch.oponenteId === currentUser.id) {
+          setMyChallenge(ch);
+          setLiveToast(`🎯 ¡Fuiste seleccionado como oponente de ${ch.expositorNombre}!`);
+          setTimeout(() => setLiveToast(null), 8000);
+        }
+      } else if (evt.type === 'OPPONENT_CHALLENGE_ACCEPTED') {
+        const ch = evt.payload;
+        if (ch && ch.oponenteId === currentUser.id) {
+          setMyChallenge(ch);
+        }
       }
     });
 
@@ -2057,6 +2155,55 @@ function StudentDashboardView({ currentUser, onOpenLightbox, onOpenEvaluateModal
           </div>
         </div>
       </section>
+
+      {/* Mensaje interno cuando el estudiante es seleccionado como oponente */}
+      {myChallenge && (
+        <div
+          data-testid="mensaje-fuiste-seleccionado"
+          className="mb-6 p-5 rounded-2xl bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 text-white shadow-xl border-2 border-purple-300 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <span className="text-3xl shrink-0">🎯</span>
+            <div>
+              <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 mb-1">
+                ¡Fuiste seleccionado!
+              </span>
+              <h4 className="text-base font-black">
+                Fuiste seleccionado como oponente de {myChallenge.expositorNombre}
+              </h4>
+              <p className="text-xs text-purple-100 mt-1">
+                {myChallenge.aceptado
+                  ? 'Has aceptado el desafío. ¡Prepárate para competir!'
+                  : 'Presiona el botón para aceptar el desafío.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+            {!myChallenge.aceptado ? (
+              <button
+                type="button"
+                data-testid="btn-aceptar-desafio"
+                onClick={async () => {
+                  const res = await api.acceptOpponentChallenge(myChallenge.expositorId, currentUser.id);
+                  if (res.success && res.desafio) {
+                    setMyChallenge(res.desafio);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black shadow-md cursor-pointer transition-all"
+              >
+                ✅ Aceptar Desafío
+              </button>
+            ) : (
+              <span
+                data-testid="desafio-aceptado-badge"
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-400 text-slate-950 text-xs font-black"
+              >
+                ✅ Desafío Aceptado
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Notificación en vivo cuando el docente sube fotos */}
       {liveToast && (

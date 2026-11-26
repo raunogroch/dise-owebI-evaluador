@@ -164,6 +164,38 @@ export const api = {
     return res.json();
   },
 
+  // Seleccionar oponente al azar y desafío para un estudiante en evaluación (Exclusivo Docente)
+  async selectRandomOpponentChallenge(studentId) {
+    const res = await fetch(`${API_BASE}/api/estudiantes/${studentId}/desafio-aleatorio`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-role': 'docente'
+      },
+      body: JSON.stringify({ solicitanteRol: 'docente' })
+    });
+    return res.json();
+  },
+
+  // Consultar desafíos activos
+  async getActiveChallenges() {
+    const res = await fetch(`${API_BASE}/api/desafios`);
+    return res.json();
+  },
+
+  // Aceptar el desafío por parte del oponente seleccionado
+  async acceptOpponentChallenge(expositorId, oponenteId) {
+    const res = await fetch(`${API_BASE}/api/estudiantes/${expositorId}/aceptar-desafio`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-id': String(oponenteId)
+      },
+      body: JSON.stringify({ oponenteId })
+    });
+    return res.json();
+  },
+
   // Rúbrica y Evaluaciones
   async getRubric() {
     const res = await fetch(`${API_BASE}/api/rubrica`);

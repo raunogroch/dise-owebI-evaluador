@@ -37,6 +37,10 @@ import {
 // studentId -> { studentId, studentName, endsAt, segundos, timer }
 export const activeEvaluationTimers = new Map();
 
+// Mapa de oponentes aleatorios activos por estudiante evaluado
+// expositorId -> { expositorId, expositorNombre, oponenteId, oponenteNombre, oponenteCodigo, oponenteEmail, aceptado, aceptadoAt, createdAt }
+export const activeChallenges = new Map();
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -333,11 +337,13 @@ export const server = http.createServer(async (req, res) => {
           endsAt: activeEvaluationTimers.get(st.id).endsAt
         } : null;
 
+        const desafioActual = activeChallenges.get(st.id) || null;
+
         if (requesterRole && requesterRole !== 'docente') {
           const { promedio_recibido, total_evaluaciones_recibidas, ...publicInfo } = st;
-          return { ...publicInfo, temporizador: timerInfo };
+          return { ...publicInfo, temporizador: timerInfo, desafioActual };
         }
-        return { ...st, temporizador: timerInfo };
+        return { ...st, temporizador: timerInfo, desafioActual };
       });
 
       return sendJSON(res, 200, { students: sanitized });
@@ -706,6 +712,85 @@ export const server = http.createServer(async (req, res) => {
         });
       }
       return sendJSON(res, 200, { temporizadores: list });
+    }
+
+    // Seleccionar oponente aleatorio y desafío para un estudiante en evaluación (Exclusivo Docente)
+    const challengeMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/desafio-aleatorio$/);
+    if (challengeMatch && req.method === 'POST') {
+      const expositorId = Number(challengeMatch[1]);
+      const userRoleHeader = req.headers['x-user-role'];
+      const body = await parseJSONBody(req).catch(() => ({}));
+      const requesterRole = userRoleHeader || body.solicitanteRol || body.userRole;
+
+      if (requesterRole && requesterRole !== 'docente') {
+        return sendJSON(res, 403, {
+          error: 'Acceso denegado: Únicamente el docente titular puede seleccionar un oponente y desafío.'
+        });
+      }
+
+      const expositor = await findUserById(expositorId);
+      if (!expositor || expositor.rol !== 'estudiante') {
+        return sendJSON(res, 404, { error: 'Estudiante expositor no encontrado.' });
+      }
+
+      const allStudents = await getAllStudents();
+      const candidates = allStudents.filter(s => s.id !== expositorId);
+      if (candidates.length === 0) {
+        return sendJSON(res, 400, { error: 'No hay otros estudiantes registrados para elegir un oponente.' });
+      }
+
+      const oponente = candidates[Math.floor(Math.random() * candidates.length)];
+
+      const challengeObj = {
+        expositorId,
+        expositorNombre: expositor.nombre,
+        oponenteId: oponente.id,
+        oponenteNombre: oponente.nombre,
+        oponenteCodigo: oponente.codigo,
+        oponenteEmail: oponente.email,
+        aceptado: false,
+        aceptadoAt: null,
+        createdAt: new Date().toISOString()
+      };
+
+      activeChallenges.set(expositorId, challengeObj);
+      broadcastEvent('OPPONENT_CHALLENGE_SELECTED', challengeObj);
+
+      return sendJSON(res, 200, {
+        success: true,
+        desafio: challengeObj
+      });
+    }
+
+    // Aceptar el desafío por parte del oponente seleccionado
+    const acceptChallengeMatch = pathname.match(/^\/api\/estudiantes\/(\d+)\/aceptar-desafio$/);
+    if (acceptChallengeMatch && req.method === 'POST') {
+      const expositorId = Number(acceptChallengeMatch[1]);
+      const body = await parseJSONBody(req).catch(() => ({}));
+      const oponenteId = Number(body.oponenteId || req.headers['x-user-id'] || 0);
+
+      const challenge = activeChallenges.get(expositorId);
+      if (!challenge) {
+        return sendJSON(res, 404, { error: 'No hay ningún desafío pendiente para este expositor.' });
+      }
+      if (!oponenteId || challenge.oponenteId !== oponenteId) {
+        return sendJSON(res, 403, { error: 'Únicamente el oponente seleccionado puede aceptar este desafío.' });
+      }
+
+      challenge.aceptado = true;
+      challenge.aceptadoAt = new Date().toISOString();
+      activeChallenges.set(expositorId, challenge);
+      broadcastEvent('OPPONENT_CHALLENGE_ACCEPTED', challenge);
+
+      return sendJSON(res, 200, {
+        success: true,
+        desafio: challenge
+      });
+    }
+
+    // Consultar desafíos / oponentes activos
+    if (pathname === '/api/desafios' && req.method === 'GET') {
+      return sendJSON(res, 200, { desafios: Array.from(activeChallenges.values()) });
     }
 
     // Eliminar una imagen
