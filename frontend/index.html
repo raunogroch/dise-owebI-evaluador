@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Evaluación y Portafolio | React + TypeScript - UPDS</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/src/styles.css" />
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                50: '#eef2ff',
+                100: '#e0e7ff',
+                600: '#4f46e5',
+                700: '#4338ca',
+                900: '#312e81'
+              }
+            }
+          }
+        }
+      };
+    }
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased">
+  <div id="root">
+    <div class="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+      <div class="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+      <h2 class="text-base font-bold text-slate-800">Cargando Sistema de Evaluación...</h2>
+      <p class="text-xs text-slate-400 mt-1">Iniciando aplicación React + TypeScript</p>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

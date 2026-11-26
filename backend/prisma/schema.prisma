@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id                      Int       @id @default(autoincrement())
+  username                String    @unique @db.VarChar(100)
+  nombre                  String    @db.VarChar(255)
+  email                   String    @unique @db.VarChar(255)
+  password                String    @db.VarChar(255)
+  rol                     String    @db.VarChar(50)
+  codigo                  String?   @db.VarChar(100)
+  grupo                   String?   @db.VarChar(100)
+  avatar                  String?   @db.Text
+  calificacion_confirmada Boolean?  @default(false)
+  fecha_confirmacion      DateTime? @db.Timestamptz
+  estado_evaluacion       String?   @default("pendiente") @db.VarChar(50)
+  created_at              DateTime? @default(now()) @db.Timestamptz
+
+  imagenes                EstudianteImagen[]
+  evaluacionesRealizadas  Evaluacion[] @relation("Evaluador")
+  evaluacionesRecibidas   Evaluacion[] @relation("Evaluado")
+
+  @@map("usuarios")
+}
+
+model EstudianteImagen {
+  id             Int       @id @default(autoincrement())
+  estudiante_id  Int
+  seccion        String    @db.VarChar(50)
+  nombre_archivo String    @db.VarChar(255)
+  ruta_archivo   String    @db.Text
+  mime_type      String?   @db.VarChar(100)
+  tamano_bytes   BigInt?
+  titulo         String?   @db.VarChar(255)
+  created_at     DateTime? @default(now()) @db.Timestamptz
+
+  estudiante     Usuario   @relation(fields: [estudiante_id], references: [id], onDelete: Cascade)
+
+  @@map("estudiante_imagenes")
+}
+
+model Evaluacion {
+  id                  Int       @id @default(autoincrement())
+  evaluador_id        Int
+  evaluado_id         Int
+  nota_final          Decimal   @db.Decimal(5, 2)
+  calificaciones_json Json
+  comentario          String    @db.Text
+  confirmada          Boolean?  @default(false)
+  created_at          DateTime? @default(now()) @db.Timestamptz
+
+  evaluador           Usuario   @relation("Evaluador", fields: [evaluador_id], references: [id], onDelete: Cascade)
+  evaluado            Usuario   @relation("Evaluado", fields: [evaluado_id], references: [id], onDelete: Cascade)
+
+  @@unique([evaluador_id, evaluado_id], map: "unique_evaluador_evaluado")
+  @@map("evaluaciones")
+}
+
