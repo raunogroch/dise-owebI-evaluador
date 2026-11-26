@@ -4,7 +4,7 @@ declare module '*.css';
 
 declare global {
   interface Window {
-    api?: any;
+    api?: import('./api').ApiClient;
   }
 
   namespace React {

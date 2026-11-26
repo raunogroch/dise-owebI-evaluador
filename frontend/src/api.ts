@@ -288,6 +288,8 @@ export const api = {
   }
 };
 
+export type ApiClient = typeof api;
+
 // Exportación global para máxima compatibilidad
 if (typeof window !== 'undefined') {
   window.api = api;

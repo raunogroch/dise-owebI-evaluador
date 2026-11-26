@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import type { EstudianteImagen } from '@prisma/client';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { EvaluationScores, ImageSection, RegisterStudentBody, SaveEvaluationInput } from '../api/dto';
 import {
   PrismaService,
   ROOT_DIR,
@@ -94,11 +96,23 @@ export const OFFICIAL_RUBRIC = {
   ]
 };
 
-function serializeImage(img: any) {
+function serializeImage(img: EstudianteImagen) {
   return {
     ...img,
     tamano_bytes: img.tamano_bytes !== null && img.tamano_bytes !== undefined ? Number(img.tamano_bytes) : null
   };
+}
+
+export type SerializedImage = ReturnType<typeof serializeImage>;
+
+interface AddStudentImageInput {
+  estudianteId: number;
+  seccion: ImageSection;
+  nombreArchivo: string;
+  rutaArchivo: string;
+  mimeType: string;
+  tamanoBytes?: number | null;
+  titulo?: string | null;
 }
 
 function statePriority(estado: string | null | undefined, confirmada: boolean | null | undefined) {
@@ -184,7 +198,7 @@ export class DatabaseService {
     });
   }
 
-  async registerStudent({ username, nombre, email, password, codigo, grupo }: any) {
+  async registerStudent({ username, nombre, email, password, codigo, grupo }: RegisterStudentBody) {
     const cleanUsername = username ? String(username).trim() : String(email).split('@')[0];
     const existing = await this.findUserByUsernameOrEmail(cleanUsername);
     if (existing) {
@@ -359,7 +373,7 @@ export class DatabaseService {
     mimeType,
     tamanoBytes,
     titulo
-  }: any) {
+  }: AddStudentImageInput) {
     const created = await this.prisma.estudianteImagen.create({
       data: {
         estudiante_id: estudianteId,
@@ -409,7 +423,7 @@ export class DatabaseService {
     const validExts = ['.png', '.jpg', '.jpeg', '.svg', '.webp', '.gif'];
     let nuevasRegistradas = 0;
     const desglose = { desktop: 0, tablet: 0, movil: 0 };
-    const nuevasImagenes: any[] = [];
+    const nuevasImagenes: SerializedImage[] = [];
 
     for (const seccion of sections) {
       const secDir = dirs[seccion];
@@ -466,7 +480,7 @@ export class DatabaseService {
     };
   }
 
-  calculateEvaluationScore(calificaciones: any) {
+  calculateEvaluationScore(calificaciones: EvaluationScores) {
     if (
       calificaciones &&
       (calificaciones.desktop !== undefined || calificaciones.tablet !== undefined || calificaciones.movil !== undefined)
@@ -573,7 +587,7 @@ export class DatabaseService {
     };
   }
 
-  async saveEvaluation({ evaluadorId, evaluadoId, calificaciones, comentario }: any) {
+  async saveEvaluation({ evaluadorId, evaluadoId, calificaciones, comentario }: SaveEvaluationInput) {
     if (evaluadorId === evaluadoId) {
       throw new Error('Regla de negocio: Un estudiante no puede evaluarse a sí mismo.');
     }

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseService } from '../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import type { RoleBody } from './dto';
 
 interface EvaluationTimer {
   studentId: number;
@@ -65,12 +66,12 @@ export class ApiStateService {
     }
   }
 
-  roleFrom(req: Request, body?: any) {
+  roleFrom(req: Request, body?: RoleBody) {
     const header = req.headers['x-user-role'];
     return (Array.isArray(header) ? header[0] : header) || body?.solicitanteRol || body?.userRole || '';
   }
 
-  ensureTeacher(req: Request, body: any, message: string) {
+  ensureTeacher(req: Request, body: RoleBody, message: string) {
     const role = this.roleFrom(req, body);
     if (role && role !== 'docente') {
       throw new ForbiddenException(message);
@@ -81,7 +82,7 @@ export class ApiStateService {
     return error instanceof Error ? error.message : String(error);
   }
 
-  async setEvaluationState(studentId: number, estado: string, segundos: any) {
+  async setEvaluationState(studentId: number, estado: string, segundos?: number | string) {
     if (!['pendiente', 'evaluando', 'finalizado'].includes(estado)) {
       throw new BadRequestException("El estado de evaluación debe ser 'pendiente', 'evaluando' o 'finalizado'.");
     }

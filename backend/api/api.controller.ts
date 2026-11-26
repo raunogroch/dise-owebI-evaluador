@@ -19,8 +19,18 @@ import type { Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseService, OFFICIAL_RUBRIC } from '../database/database.service';
+import type { SerializedImage } from '../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ApiStateService } from './api-state.service';
+import type {
+  AcceptChallengeBody,
+  LoginBody,
+  RegisterStudentBody,
+  RoleBody,
+  SaveEvaluationBody,
+  UpdateStateBody,
+  UploadImagesBody
+} from './dto';
 
 /** API REST del sistema, servida por NestJS. */
 @Controller('api')
@@ -103,7 +113,7 @@ export class ApiController {
 
   @Post('auth/login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() body: any) {
+  async login(@Body() body: LoginBody) {
     const identifier = body.usernameOrEmail || body.username || body.email;
     const password = body.password;
 
@@ -133,7 +143,7 @@ export class ApiController {
 
   @Post('auth/register-estudiante')
   @HttpCode(HttpStatus.CREATED)
-  async registerStudent(@Body() body: any) {
+  async registerStudent(@Body() body: RegisterStudentBody) {
     const { username, nombre, email, password, codigo, grupo } = body;
 
     if (!nombre || !email || !password) {
@@ -249,7 +259,7 @@ export class ApiController {
   async uploadImages(
     @Param('id', ParseIntPipe) studentId: number,
     @Req() req: Request,
-    @Body() body: any
+    @Body() body: UploadImagesBody
   ) {
     const student = await this.db.findUserById(studentId);
     if (!student || student.rol !== 'estudiante') {
@@ -263,7 +273,7 @@ export class ApiController {
     );
 
     const { seccion } = body;
-    if (!seccion || !['desktop', 'tablet', 'movil'].includes(seccion)) {
+    if (seccion !== 'desktop' && seccion !== 'tablet' && seccion !== 'movil') {
       throw new BadRequestException("La sección debe ser 'desktop', 'tablet' o 'movil'.");
     }
 
@@ -282,7 +292,7 @@ export class ApiController {
 
     const dirs = this.db.ensureStudentDirs(studentId);
     const targetDir = dirs[seccion];
-    const savedRecords: any[] = [];
+    const savedRecords: SerializedImage[] = [];
 
     for (const item of items) {
       const { filename, base64Data, titulo } = item;
@@ -348,7 +358,7 @@ export class ApiController {
 
   @Post('estudiantes/:id/sincronizar-imagenes')
   @HttpCode(HttpStatus.OK)
-  async syncImages(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: any) {
+  async syncImages(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: RoleBody) {
     this.state.ensureTeacher(
       req,
       body,
@@ -370,7 +380,7 @@ export class ApiController {
 
   @Post('estudiantes/:id/confirmar-calificacion')
   @HttpCode(HttpStatus.OK)
-  async confirmGrade(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: any) {
+  async confirmGrade(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: RoleBody) {
     this.state.ensureTeacher(
       req,
       body,
@@ -392,17 +402,21 @@ export class ApiController {
 
   @Post('estudiantes/:id/estado-evaluacion')
   @HttpCode(HttpStatus.OK)
-  async updateState(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: any) {
+  async updateState(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: UpdateStateBody) {
     this.state.ensureTeacher(
       req,
       body,
       'Acceso denegado: Únicamente el docente titular tiene autorización para cambiar los estados de evaluación.'
     );
-    return this.state.setEvaluationState(studentId, body.estado, body.segundos);
+    const { estado, segundos } = body;
+    if (!estado) {
+      throw new BadRequestException('El estado de evaluación es requerido.');
+    }
+    return this.state.setEvaluationState(studentId, estado, segundos);
   }
 
   @Delete('estudiantes/:id/temporizador-cierre')
-  async cancelTimer(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: any) {
+  async cancelTimer(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: RoleBody) {
     this.state.ensureTeacher(
       req,
       body,
@@ -413,7 +427,7 @@ export class ApiController {
 
   @Post('estudiantes/:id/desafio-aleatorio')
   @HttpCode(HttpStatus.OK)
-  async randomChallenge(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: any) {
+  async randomChallenge(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: RoleBody) {
     this.state.ensureTeacher(
       req,
       body,
@@ -424,7 +438,7 @@ export class ApiController {
 
   @Post('estudiantes/:id/aceptar-desafio')
   @HttpCode(HttpStatus.OK)
-  acceptChallenge(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: any) {
+  acceptChallenge(@Param('id', ParseIntPipe) studentId: number, @Req() req: Request, @Body() body: AcceptChallengeBody) {
     const header = req.headers['x-user-id'];
     const oponenteId = Number(body.oponenteId || (Array.isArray(header) ? header[0] : header) || 0);
     return this.state.acceptChallenge(studentId, oponenteId);
@@ -442,7 +456,7 @@ export class ApiController {
 
   @Post('evaluaciones')
   @HttpCode(HttpStatus.OK)
-  async saveEvaluation(@Body() body: any) {
+  async saveEvaluation(@Body() body: SaveEvaluationBody) {
     const { evaluadorId, evaluadoId, calificaciones, comentario } = body;
 
     if (!evaluadorId || !evaluadoId || !calificaciones) {

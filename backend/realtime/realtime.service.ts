@@ -76,7 +76,7 @@ export class RealtimeService implements OnModuleDestroy {
     this.sseClients.delete(res);
   }
 
-  broadcastEvent(type: string, payload: Record<string, any> = {}) {
+  broadcastEvent(type: string, payload: object = {}) {
     const evt = { type, payload, timestamp: Date.now() };
     const message = `data: ${JSON.stringify(evt)}\n\n`;
 

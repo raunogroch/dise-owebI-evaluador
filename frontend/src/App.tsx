@@ -7,6 +7,14 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api } from './api';
 
+interface OptimizedImage {
+  filename: string;
+  base64Data: string;
+  optimized: boolean;
+  width?: number;
+  height?: number;
+}
+
 /**
  * -------------------------------------------------------------
  * COMPONENTE: BARRA DE NAVEGACIÓN (Navbar)
@@ -1186,16 +1194,16 @@ function DocenteDashboard({ currentUser, onSelectStudent, onOpenAuditoria }) {
  * - Reduce el peso hasta un 90% para transferencia inmediata en red local
  * -------------------------------------------------------------
  */
-export async function optimizeImageFile(file, maxDimension = 1920, quality = 0.85) {
+export async function optimizeImageFile(file: File | null, maxDimension = 1920, quality = 0.85) {
   if (!file) return null;
 
   // Si es SVG, preservar como vector
   if (file.type === 'image/svg+xml' || (file.name && file.name.toLowerCase().endsWith('.svg'))) {
-    return new Promise<any>((resolve) => {
+    return new Promise<OptimizedImage | null>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve({
         filename: file.name,
-        base64Data: reader.result,
+        base64Data: String(reader.result),
         optimized: false
       });
       reader.onerror = () => resolve(null);
@@ -1205,11 +1213,11 @@ export async function optimizeImageFile(file, maxDimension = 1920, quality = 0.8
 
   // Fallback si no hay canvas en el entorno
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return new Promise<any>((resolve) => {
+    return new Promise<OptimizedImage | null>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve({
         filename: file.name,
-        base64Data: reader.result,
+        base64Data: String(reader.result),
         optimized: false
       });
       reader.onerror = () => resolve(null);
@@ -1217,7 +1225,7 @@ export async function optimizeImageFile(file, maxDimension = 1920, quality = 0.8
     });
   }
 
-  return new Promise<any>((resolve) => {
+  return new Promise<OptimizedImage | null>((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
@@ -1581,13 +1589,21 @@ function StudentDetailView({ studentId, onBack, onOpenLightbox }) {
  * -------------------------------------------------------------
  */
 
+function isFileEntry(entry: FileSystemEntry): entry is FileSystemFileEntry {
+  return entry.isFile;
+}
+
+function isDirectoryEntry(entry: FileSystemEntry): entry is FileSystemDirectoryEntry {
+  return entry.isDirectory;
+}
+
 // Función recursiva para extraer archivos de FileSystemEntry (soporta carpetas y subcarpetas)
-async function traverseFileSystemEntry(entry) {
-  const files = [];
+async function traverseFileSystemEntry(entry: FileSystemEntry | null) {
+  const files: File[] = [];
   if (!entry) return files;
 
-  if (entry.isFile) {
-    const file = await new Promise<any>((resolve) => {
+  if (isFileEntry(entry)) {
+    const file = await new Promise<File | null>((resolve) => {
       entry.file(
         (f) => resolve(f),
         (err) => {
@@ -1597,13 +1613,13 @@ async function traverseFileSystemEntry(entry) {
       );
     });
     if (file) files.push(file);
-  } else if (entry.isDirectory) {
+  } else if (isDirectoryEntry(entry)) {
     const dirReader = entry.createReader();
     // readEntries puede devolver los elementos en lotes (chunks); se lee recursivamente hasta array vacío
     const readAllEntries = async () => {
-      const allEntries = [];
+      const allEntries: FileSystemEntry[] = [];
       const readNextBatch = () =>
-        new Promise<any>((resolve) => {
+        new Promise<FileSystemEntry[]>((resolve) => {
           dirReader.readEntries(
             (entries) => resolve(entries || []),
             (err) => {
